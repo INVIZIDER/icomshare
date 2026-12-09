@@ -1,9 +1,9 @@
 {
-  "name": "soundshare",
+  "name": "icomshare",
   "version": "2.1.0",
   "private": true,
   "type": "module",
-  "description": "Tkinter client and lossless raw PCM room relay for one admin and one guest.",
+  "description": "IcomShare Tkinter client and lossless raw PCM room relay for one admin and one guest.",
   "scripts": {
     "dev": "node --watch server/index.mjs",
     "start": "node server/index.mjs",

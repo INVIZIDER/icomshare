@@ -1,4 +1,4 @@
-# SoundShare project instructions
+# IcomShare project instructions
 
 - Use TypeScript and keep the React client and Node signaling server type-safe.
 - Transport audio as raw PCM16 over binary WebSockets; do not introduce compressed codecs or browser audio processing.

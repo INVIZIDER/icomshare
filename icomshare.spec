@@ -5,7 +5,7 @@ from PyInstaller.utils.hooks import collect_submodules
 hiddenimports = collect_submodules("serial") + collect_submodules("client")
 
 analysis = Analysis(
-    ["soundshare.py"],
+    ["icomshare.py"],
     pathex=["."],
     binaries=[],
     datas=[],
@@ -24,7 +24,7 @@ exe = EXE(
     analysis.binaries,
     analysis.datas,
     [],
-    name="SoundShare",
+    name="IcomShare",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

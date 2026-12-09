@@ -1,6 +1,6 @@
-# SoundShare
+# IcomShare
 
-SoundShare is a Tkinter desktop application for private rooms with one administrator and one guest. Audio is sent as raw PCM16 mono over WebSocket, without Opus, MP3, AAC, compression, browser processing, noise suppression, echo cancellation, or automatic gain control.
+IcomShare is a Tkinter desktop application for private rooms with one administrator and one guest. Audio is sent as raw PCM16 mono over WebSocket, without Opus, MP3, AAC, compression, browser processing, noise suppression, echo cancellation, or automatic gain control.
 
 ## Features
 
@@ -46,10 +46,10 @@ Start the desktop client in another terminal:
 
 ```bash
 . .venv/bin/activate
-python soundshare.py
+python icomshare.py
 ```
 
-The default server URL is `ws://localhost:3000/socket`. To use another computer or server, change the URL at the bottom of the welcome screen, or set `SOUNDSHARE_URL` before launching.
+The default server URL is `ws://localhost:3000/socket`. To use another computer or server, change the URL at the bottom of the welcome screen, or set `ICOMSHARE_URL` before launching.
 
 For Internet deployment, terminate TLS with an HTTPS/WSS reverse proxy. Room codes are temporary invitation capabilities, not authenticated accounts.
 
@@ -57,8 +57,8 @@ For Internet deployment, terminate TLS with an HTTPS/WSS reverse proxy. Room cod
 
 The Linux artifacts are created in `dist/`:
 
-- `SoundShare-x86_64.AppImage` — portable Linux application
-- `SoundShare` — self-contained Linux executable
+- `IcomShare-x86_64.AppImage`
+- `IcomShare`
 
 Build the AppImage locally with:
 
@@ -67,7 +67,7 @@ Build the AppImage locally with:
 packaging/build-appimage.sh
 ```
 
-A native Windows `.exe` must be compiled on Windows because PyInstaller does not cross-compile native Windows binaries from Linux. The workflow `.github/workflows/windows-build.yml` builds `SoundShare-Windows-x64/SoundShare.exe` when run through **Actions → Build Windows client → Run workflow**. Upload that artifact instead of moving the Linux executable to Windows.
+A native Windows `.exe` must be compiled on Windows because PyInstaller does not cross-compile native Windows binaries from Linux. The workflow `.github/workflows/windows-build.yml` builds `IcomShare-Windows-x64/IcomShare.exe` when run through **Actions → Build Windows client → Run workflow**. Upload that artifact instead of moving the Linux executable to Windows.
 
 To build locally on Windows with Python 3.12 installed:
 
@@ -75,7 +75,7 @@ To build locally on Windows with Python 3.12 installed:
 powershell -ExecutionPolicy Bypass -File packaging\build-windows.ps1
 ```
 
-The result is `dist\SoundShare.exe`.
+The result is `dist\IcomShare.exe`.
 
 ## Network and ports
 
@@ -92,7 +92,7 @@ For production, forward only TCP 443 to an HTTPS reverse proxy, keep port 3000 b
 ## IC-7300 remote control
 
 1. Connect the IC-7300 USB cable to the administrator computer.
-2. In SoundShare, create a room and select the IC-7300 USB CAT serial port. Do not select the USB audio device as the CAT port.
+2. In IcomShare, create a room and select the IC-7300 USB CAT serial port. Do not select the USB audio device as the CAT port.
 3. Choose the baud rate configured under the radio's SET > Connectors > CI-V settings. The application currently uses CI-V address `94h`.
 4. Connect the CAT port, verify the displayed frequency, then enable **Allow the connected guest to tune and transmit** if appropriate.
 5. Use **Hold to transmit** only while monitoring the radio and its audio path. Releasing the button sends PTT off immediately, and a 15-second watchdog provides a secondary stop.
@@ -106,7 +106,7 @@ The CAT implementation supports frequency, USB/LSB/AM/CW/RTTY/FM mode, and PTT. 
 ```bash
 npm run check
 npm test
-python3 -m py_compile soundshare.py client/main.py client/ic7300.py
+python3 -m py_compile icomshare.py client/main.py client/ic7300.py
 python3 -m unittest test/test_ic7300.py
 ```
 

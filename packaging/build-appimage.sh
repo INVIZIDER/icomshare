@@ -6,21 +6,21 @@ cd "$ROOT"
 
 PYTHON="${PYTHON:-$ROOT/.venv/bin/python}"
 PYINSTALLER="${PYINSTALLER:-$ROOT/.venv/bin/pyinstaller}"
-APPDIR="$ROOT/build/SoundShare.AppDir"
+APPDIR="$ROOT/build/IcomShare.AppDir"
 APPIMAGE_TOOL="$ROOT/build/appimagetool-x86_64.AppImage"
 ARCH="x86_64"
 
-"$PYINSTALLER" --clean --noconfirm soundshare.spec
+"$PYINSTALLER" --clean --noconfirm icomshare.spec
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin" "$APPDIR/usr/share/applications" "$APPDIR/usr/share/icons/hicolor/256x256/apps"
-cp "$ROOT/dist/SoundShare" "$APPDIR/usr/bin/SoundShare"
-cp "$ROOT/packaging/soundshare.desktop" "$APPDIR/usr/share/applications/soundshare.desktop"
-cp "$ROOT/packaging/soundshare.desktop" "$APPDIR/soundshare.desktop"
+cp "$ROOT/dist/IcomShare" "$APPDIR/usr/bin/IcomShare"
+cp "$ROOT/packaging/icomshare.desktop" "$APPDIR/usr/share/applications/icomshare.desktop"
+cp "$ROOT/packaging/icomshare.desktop" "$APPDIR/icomshare.desktop"
 cp "$ROOT/packaging/AppRun" "$APPDIR/AppRun"
-chmod +x "$APPDIR/AppRun" "$APPDIR/usr/bin/SoundShare"
+chmod +x "$APPDIR/AppRun" "$APPDIR/usr/bin/IcomShare"
 
-if [[ ! -f "$APPDIR/usr/share/icons/hicolor/256x256/apps/soundshare.png" ]]; then
-  "$PYTHON" - "$APPDIR/usr/share/icons/hicolor/256x256/apps/soundshare.png" <<'PY'
+if [[ ! -f "$APPDIR/usr/share/icons/hicolor/256x256/apps/icomshare.png" ]]; then
+  "$PYTHON" - "$APPDIR/usr/share/icons/hicolor/256x256/apps/icomshare.png" <<'PY'
 import struct
 import zlib
 import sys
@@ -35,7 +35,7 @@ png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, heigh
 open(path, 'wb').write(png)
 PY
 fi
-cp "$APPDIR/usr/share/icons/hicolor/256x256/apps/soundshare.png" "$APPDIR/soundshare.png"
+cp "$APPDIR/usr/share/icons/hicolor/256x256/apps/icomshare.png" "$APPDIR/icomshare.png"
 
 if [[ ! -x "$APPIMAGE_TOOL" ]]; then
   curl -fL --retry 3 -o "$APPIMAGE_TOOL" \
@@ -44,5 +44,5 @@ if [[ ! -x "$APPIMAGE_TOOL" ]]; then
 fi
 
 mkdir -p "$ROOT/dist"
-ARCH="$ARCH" "$APPIMAGE_TOOL" --appimage-extract-and-run "$APPDIR" "$ROOT/dist/SoundShare-${ARCH}.AppImage"
-chmod +x "$ROOT/dist/SoundShare-${ARCH}.AppImage"
+ARCH="$ARCH" "$APPIMAGE_TOOL" --appimage-extract-and-run "$APPDIR" "$ROOT/dist/IcomShare-${ARCH}.AppImage"
+chmod +x "$ROOT/dist/IcomShare-${ARCH}.AppImage"

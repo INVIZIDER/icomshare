@@ -20,10 +20,10 @@ BLOCK_SIZE = 960  # 20 ms of mono PCM16
 MODES = ("guest-listens", "admin-listens", "off")
 
 
-class SoundShareClient:
+class IcomShareClient:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("SoundShare")
+        self.root.title("IcomShare")
         self.root.geometry("1040x900")
         self.root.minsize(860, 760)
 
@@ -52,7 +52,7 @@ class SoundShareClient:
         self.allowed_guest_modes = list(MODE_CODES)
         self.ptt_timer: str | None = None
 
-        self.server_url = tk.StringVar(value=os.getenv("SOUNDSHARE_URL", "ws://localhost:3000/socket"))
+        self.server_url = tk.StringVar(value=os.getenv("ICOMSHARE_URL", "ws://localhost:3000/socket"))
         self.join_code = tk.StringVar()
         self.input_device = tk.StringVar()
         self.output_device = tk.StringVar()
@@ -122,7 +122,7 @@ class SoundShareClient:
     def _build_ui(self) -> None:
         header = ttk.Frame(self.root, padding=(28, 18))
         header.pack(fill="x")
-        ttk.Label(header, text="SOUNDSHARE", style="Accent.TLabel").pack(side="left")
+        ttk.Label(header, text="ICOMSHARE", style="Accent.TLabel").pack(side="left")
         ttk.Label(header, text="PCM16 / 48 kHz / mono", style="TLabel").pack(side="right")
 
         self.content = ttk.Frame(self.root, padding=(34, 20))
@@ -450,7 +450,7 @@ class SoundShareClient:
             messagebox.showinfo("Room closed", str(message.get("message", "The administrator closed the room.")))
             self.leave_room()
         elif message_type == "error":
-            messagebox.showerror("SoundShare", str(message.get("message", "Unknown server error.")))
+            messagebox.showerror("IcomShare", str(message.get("message", "Unknown server error.")))
 
     def _update_mode_ui(self) -> None:
         if self.role == "admin":
@@ -670,7 +670,7 @@ class SoundShareClient:
 
     def _send_json(self, value: dict[str, object]) -> None:
         if not self.socket or not self.socket.sock or not self.socket.sock.connected:
-            messagebox.showerror("Not connected", "Connect to a SoundShare room first.")
+            messagebox.showerror("Not connected", "Connect to a IcomShare room first.")
             return
         with self.socket_send_lock:
             self.socket.send(json.dumps(value))
@@ -809,7 +809,7 @@ def main() -> None:
         root = tk.Tk()
     except tk.TclError as error:
         raise SystemExit(f"Tkinter is unavailable: {error}") from error
-    SoundShareClient(root)
+    IcomShareClient(root)
     root.mainloop()
 
 

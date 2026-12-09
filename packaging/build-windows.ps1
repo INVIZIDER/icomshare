@@ -8,10 +8,10 @@ if (-not (Test-Path .venv\Scripts\python.exe)) {
 
 & .\.venv\Scripts\python.exe -m pip install --upgrade pip
 & .\.venv\Scripts\pip.exe install -r requirements-dev.txt
-& .\.venv\Scripts\pyinstaller.exe --clean --noconfirm soundshare.spec
+& .\.venv\Scripts\pyinstaller.exe --clean --noconfirm icomshare.spec
 
-if (-not (Test-Path dist\SoundShare.exe)) {
-    throw "SoundShare.exe was not produced"
+if (-not (Test-Path dist\IcomShare.exe)) {
+    throw "IcomShare.exe was not produced"
 }
 
-Write-Host "Windows build complete: $Root\dist\SoundShare.exe"
+Write-Host "Windows build complete: $Root\dist\IcomShare.exe"

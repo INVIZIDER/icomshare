@@ -20,7 +20,7 @@ app.use((req, res, next) => {
   next();
 });
 app.get('/health', (_req, res) => res.json({ ok: true, rooms: rooms.rooms.size }));
-app.get('/', (_req, res) => res.json({ service: 'SoundShare relay', websocket: '/socket' }));
+app.get('/', (_req, res) => res.json({ service: 'IcomShare relay', websocket: '/socket' }));
 
 function send(socket, payload) {
   if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload));
@@ -172,5 +172,5 @@ const heartbeat = setInterval(() => {
 heartbeat.unref();
 
 server.listen(port, '0.0.0.0', () => {
-  console.log(`SoundShare relay listening on http://localhost:${port}`);
+  console.log(`IcomShare relay listening on http://localhost:${port}`);
 });
