@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SoundShare
+Comment=Lossless PCM audio rooms and IC-7300 control
+Exec=SoundShare
+Icon=soundshare
+Terminal=false
+Categories=AudioVideo;Audio;Network;
+StartupNotify=true

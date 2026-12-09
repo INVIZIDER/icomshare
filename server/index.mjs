@@ -1,0 +1,176 @@
+import express from 'express';
+import { createServer } from 'node:http';
+import { WebSocketServer, WebSocket } from 'ws';
+import { RoomError, RoomStore } from './rooms.mjs';
+
+const rooms = new RoomStore();
+const sessions = new WeakMap();
+const port = Number(process.env.PORT || 3000);
+
+const app = express();
+const server = createServer(app);
+const wss = new WebSocketServer({ server, path: '/socket', maxPayload: 256 * 1024 });
+
+const pttTimers = new Map();
+
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
+app.get('/health', (_req, res) => res.json({ ok: true, rooms: rooms.rooms.size }));
+app.get('/', (_req, res) => res.json({ service: 'SoundShare relay', websocket: '/socket' }));
+
+function send(socket, payload) {
+  if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(payload));
+}
+
+function sendState(room) {
+  send(room.admin, rooms.state(room));
+  if (room.guest) send(room.guest, rooms.state(room));
+}
+
+function clearPttTimer(room) {
+  const timer = pttTimers.get(room);
+  if (timer) clearTimeout(timer);
+  pttTimers.delete(room);
+}
+
+function forcePttOff(room) {
+  const wasActive = room.radioTransmitting || pttTimers.has(room);
+  clearPttTimer(room);
+  room.radioTransmitting = false;
+  if (wasActive) {
+    send(room.admin, { type: 'radio-command', command: { action: 'ptt', active: false } });
+  }
+}
+
+function schedulePttLimit(room) {
+  if (pttTimers.has(room)) return;
+  const timer = setTimeout(() => {
+    forcePttOff(room);
+    sendState(room);
+  }, 15_000);
+  timer.unref();
+  pttTimers.set(room, timer);
+}
+
+function relayAudio(socket, data) {
+  const session = sessions.get(socket);
+  if (!session) return;
+  const room = sessions.get(socket)?.room;
+  if (!room || data.length < 10) return;
+
+  const sourceIsAdmin = session.role === 'admin';
+  const maySend = sourceIsAdmin
+    ? room.mode === 'guest-listens'
+    : room.mode === 'admin-listens';
+  const target = sourceIsAdmin ? room.guest : room.admin;
+  if (maySend && target?.readyState === WebSocket.OPEN) target.send(data);
+}
+
+wss.on('connection', (socket) => {
+  socket.on('message', (raw, isBinary) => {
+    try {
+      if (isBinary) return relayAudio(socket, raw);
+
+      const message = JSON.parse(raw.toString());
+      if (message.type === 'create') {
+        if (sessions.has(socket)) throw new RoomError('This connection already belongs to a room.', 'ALREADY_IN_ROOM');
+        const room = rooms.createRoom(socket);
+        sessions.set(socket, { room, role: 'admin' });
+        send(socket, { type: 'joined', role: 'admin', code: room.code });
+        sendState(room);
+        return;
+      }
+
+      if (message.type === 'join') {
+        if (sessions.has(socket)) throw new RoomError('This connection already belongs to a room.', 'ALREADY_IN_ROOM');
+        const room = rooms.joinRoom(message.code, socket);
+        sessions.set(socket, { room, role: 'guest' });
+        send(socket, { type: 'joined', role: 'guest', code: room.code });
+        sendState(room);
+        return;
+      }
+
+      if (message.type === 'set-mode') {
+        const session = sessions.get(socket);
+        if (!session) throw new RoomError('Join a room before changing the mode.', 'NO_ROOM');
+        rooms.setMode(session.room, socket, message.mode);
+        sendState(session.room);
+        return;
+      }
+
+      if (message.type === 'set-radio-allowed') {
+        const session = sessions.get(socket);
+        if (!session) throw new RoomError('Join a room before authorizing radio control.', 'NO_ROOM');
+        rooms.setRadioAllowed(session.room, socket, message.allowed);
+        if (!message.allowed) forcePttOff(session.room);
+        sendState(session.room);
+        return;
+      }
+
+      if (message.type === 'set-radio-policy') {
+        const session = sessions.get(socket);
+        if (!session) throw new RoomError('Join a room before setting radio limits.', 'NO_ROOM');
+        rooms.setRadioPolicy(session.room, socket, message.policy || {});
+        sendState(session.room);
+        return;
+      }
+
+      if (message.type === 'radio-command') {
+        const session = sessions.get(socket);
+        if (!session) throw new RoomError('Join a room before controlling the radio.', 'NO_ROOM');
+        const command = rooms.acceptRadioCommand(session.room, socket, message.command);
+        if (command.action === 'ptt') {
+          if (command.active) schedulePttLimit(session.room);
+          else clearPttTimer(session.room);
+        }
+        send(session.room.admin, { type: 'radio-command', command });
+        return;
+      }
+
+      if (message.type === 'radio-state') {
+        const session = sessions.get(socket);
+        if (!session) throw new RoomError('Join a room before publishing radio state.', 'NO_ROOM');
+        rooms.updateRadioState(session.room, socket, message.radio || {});
+        sendState(session.room);
+        return;
+      }
+    } catch (error) {
+      send(socket, {
+        type: 'error',
+        code: error.code || 'BAD_REQUEST',
+        message: error instanceof SyntaxError ? 'Invalid message format.' : error.message,
+      });
+    }
+  });
+
+  socket.on('close', () => {
+    const result = rooms.leave(socket);
+    sessions.delete(socket);
+    if (!result) return;
+    if (result.closed) {
+      clearPttTimer(result.room);
+      if (result.room.guest) {
+        send(result.room.guest, { type: 'room-closed', message: 'The administrator closed the room.' });
+        sessions.delete(result.room.guest);
+      }
+    } else {
+      forcePttOff(result.room);
+      sendState(result.room);
+    }
+  });
+});
+
+const heartbeat = setInterval(() => {
+  for (const socket of wss.clients) {
+    if (socket.readyState === WebSocket.OPEN) socket.ping();
+  }
+}, 25_000);
+heartbeat.unref();
+
+server.listen(port, '0.0.0.0', () => {
+  console.log(`SoundShare relay listening on http://localhost:${port}`);
+});

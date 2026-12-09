@@ -1,0 +1,20 @@
+{
+  "name": "soundshare",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tkinter client and lossless raw PCM room relay for one admin and one guest.",
+  "scripts": {
+    "dev": "node --watch server/index.mjs",
+    "start": "node server/index.mjs",
+    "test": "node --test",
+    "check": "node --check server/index.mjs && node --check server/rooms.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "ws": "^8.18.3"
+  }
+}
