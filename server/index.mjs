@@ -74,7 +74,7 @@ wss.on('connection', (socket) => {
 
       const message = JSON.parse(raw.toString());
       if (message.type === 'create') {
-        if (sessions.has(socket)) throw new RoomError('Це з’єднання вже належить до кімнати.', 'ALREADY_IN_ROOM');
+        if (sessions.has(socket)) throw new RoomError('This connection already belongs to a room.', 'ALREADY_IN_ROOM');
         const room = rooms.createRoom(socket);
         sessions.set(socket, { room, role: 'admin' });
         send(socket, { type: 'joined', role: 'admin', code: room.code });
@@ -83,7 +83,7 @@ wss.on('connection', (socket) => {
       }
 
       if (message.type === 'join') {
-        if (sessions.has(socket)) throw new RoomError('Це з’єднання вже належить до кімнати.', 'ALREADY_IN_ROOM');
+        if (sessions.has(socket)) throw new RoomError('This connection already belongs to a room.', 'ALREADY_IN_ROOM');
         const room = rooms.joinRoom(message.code, socket);
         sessions.set(socket, { room, role: 'guest' });
         send(socket, { type: 'joined', role: 'guest', code: room.code });
@@ -93,7 +93,7 @@ wss.on('connection', (socket) => {
 
       if (message.type === 'set-radio-allowed') {
         const session = sessions.get(socket);
-        if (!session) throw new RoomError('Спочатку приєднайтеся до кімнати, щоб дозволяти керування.', 'NO_ROOM');
+        if (!session) throw new RoomError('Join a room before granting radio control.', 'NO_ROOM');
         rooms.setRadioAllowed(session.room, socket, message.allowed);
         if (!message.allowed) forcePttOff(session.room);
         sendState(session.room);
@@ -102,7 +102,7 @@ wss.on('connection', (socket) => {
 
       if (message.type === 'set-radio-policy') {
         const session = sessions.get(socket);
-        if (!session) throw new RoomError('Спочатку приєднайтеся до кімнати, щоб встановлювати обмеження.', 'NO_ROOM');
+        if (!session) throw new RoomError('Join a room before setting limits.', 'NO_ROOM');
         rooms.setRadioPolicy(session.room, socket, message.policy || {});
         sendState(session.room);
         return;
@@ -110,7 +110,7 @@ wss.on('connection', (socket) => {
 
       if (message.type === 'set-tx-policy') {
         const session = sessions.get(socket);
-        if (!session) throw new RoomError('Спочатку приєднайтеся до кімнати, щоб налаштовувати TX.', 'NO_ROOM');
+        if (!session) throw new RoomError('Join a room before configuring TX.', 'NO_ROOM');
         rooms.setTxPolicy(session.room, socket, message.seconds);
         if (session.room.radioTransmitting) schedulePttLimit(session.room);
         sendState(session.room);
@@ -119,7 +119,7 @@ wss.on('connection', (socket) => {
 
       if (message.type === 'radio-command') {
         const session = sessions.get(socket);
-        if (!session) throw new RoomError('Спочатку приєднайтеся до кімнати, щоб керувати радіостанцією.', 'NO_ROOM');
+        if (!session) throw new RoomError('Join a room before controlling the radio.', 'NO_ROOM');
         const command = rooms.acceptRadioCommand(session.room, socket, message.command);
         if (command.action === 'ptt') {
           if (command.active) schedulePttLimit(session.room);
@@ -132,7 +132,7 @@ wss.on('connection', (socket) => {
 
       if (message.type === 'radio-state') {
         const session = sessions.get(socket);
-        if (!session) throw new RoomError('Спочатку приєднайтеся до кімнати, щоб публікувати стан радіостанції.', 'NO_ROOM');
+        if (!session) throw new RoomError('Join a room before publishing radio state.', 'NO_ROOM');
         rooms.updateRadioState(session.room, socket, message.radio || {});
         sendState(session.room);
         return;
@@ -141,7 +141,7 @@ wss.on('connection', (socket) => {
       send(socket, {
         type: 'error',
         code: error.code || 'BAD_REQUEST',
-        message: error instanceof SyntaxError ? 'Некоректний формат повідомлення.' : error.message,
+        message: error instanceof SyntaxError ? 'Invalid message format.' : error.message,
       });
     }
   });
@@ -153,7 +153,7 @@ wss.on('connection', (socket) => {
     if (result.closed) {
       clearPttTimer(result.room);
       if (result.room.guest) {
-        send(result.room.guest, { type: 'room-closed', message: 'Адміністратор закрив кімнату.' });
+        send(result.room.guest, { type: 'room-closed', message: 'The administrator closed the room.' });
         sessions.delete(result.room.guest);
       }
     } else {
