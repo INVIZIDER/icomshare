@@ -6,6 +6,7 @@ import queue
 import struct
 import threading
 import tkinter as tk
+from pathlib import Path
 from tkinter import messagebox, ttk
 
 import numpy as np
@@ -17,6 +18,19 @@ from client.ic7300 import IC7300, MODE_CODES
 
 SAMPLE_RATE = 48_000
 BLOCK_SIZE = 960  # 20 ms of mono PCM16
+
+
+def settings_path() -> Path:
+    base = Path(os.getenv("APPDATA") or os.getenv("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    return base / "icomshare" / "settings.json"
+
+
+def load_settings() -> dict[str, object]:
+    try:
+        value = json.loads(settings_path().read_text(encoding="utf-8"))
+        return value if isinstance(value, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
 
 
 class IcomShareClient:
@@ -44,6 +58,10 @@ class IcomShareClient:
         self.output_level = 0.0
         self.input_gain = 1.0
         self.output_gain = 1.0
+        self.settings = load_settings()
+        self.device_signature = ""
+        self.radio_polling = False
+        self.last_radio_poll_error = ""
 
         self.audio_input_devices: dict[str, int | None] = {"Системний за замовчуванням": None}
         self.audio_output_devices: dict[str, int | None] = {"Системний за замовчуванням": None}
@@ -54,8 +72,10 @@ class IcomShareClient:
         self.radio_frequency = 0
         self.radio_mode = "USB"
         self.radio_transmitting = False
+        self.radio_transmitter = ""
         self.allowed_guest_modes = list(MODE_CODES)
         self.ptt_timer: str | None = None
+        self.ptt_limit_seconds = 15
 
         self.server_url = tk.StringVar(value=os.getenv("ICOMSHARE_URL", "ws://localhost:3000/socket"))
         self.join_code = tk.StringVar()
@@ -82,6 +102,9 @@ class IcomShareClient:
         self.output_volume = tk.DoubleVar(value=1.0)
         self.input_meter_text = tk.StringVar(value="Вхід: немає сигналу")
         self.output_meter_text = tk.StringVar(value="Вихід: немає сигналу")
+        self.ptt_limit_text = tk.StringVar(value="15")
+        self.ptt_unlimited = tk.BooleanVar(value=False)
+        self.tx_source_text = tk.StringVar(value="TX: ВИМКНЕНО")
 
         self._configure_style()
         self._build_ui()
@@ -90,6 +113,8 @@ class IcomShareClient:
         self._show_welcome()
         self.root.after(30, self._drain_events)
         self.root.after(100, self._update_audio_meters)
+        self.root.after(2000, self._refresh_device_list_periodically)
+        self.root.after(750, self._poll_radio_periodically)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
     def _configure_style(self) -> None:
@@ -108,6 +133,8 @@ class IcomShareClient:
         style.configure("Code.TLabel", background=background, font=("TkFixedFont", 11, "bold"))
         style.configure("Primary.TButton")
         style.configure("Transmit.TButton")
+        style.configure("TransmitOn.TButton", background="#c62828", foreground="#ffffff")
+        style.map("TransmitOn.TButton", background=[("active", "#a51f1f"), ("pressed", "#8f1b1b")])
         style.configure("Dark.TEntry")
 
     def _build_ui(self) -> None:
@@ -213,16 +240,36 @@ class IcomShareClient:
         ttk.Label(tuning, text="Режим", style="Muted.TLabel").grid(row=0, column=1, sticky="w")
         self.radio_mode_combo = ttk.Combobox(tuning, textvariable=self.radio_mode_choice, values=tuple(MODE_CODES), state="readonly", width=9)
         self.radio_mode_combo.grid(row=1, column=1, padx=(0, 8))
-        self.apply_radio_button = ttk.Button(tuning, text="Встановити", command=self.apply_radio_settings)
-        self.apply_radio_button.grid(row=1, column=2, padx=(0, 8))
-        self.read_radio_button = ttk.Button(tuning, text="Зчитати", command=self.read_radio)
-        self.read_radio_button.grid(row=1, column=3, padx=(0, 8))
-        ttk.Label(tuning, textvariable=self.radio_frequency_text, style="Code.TLabel").grid(row=1, column=4, padx=(8, 8))
+        ttk.Label(tuning, textvariable=self.radio_frequency_text, style="Code.TLabel").grid(row=1, column=2, padx=(8, 8))
         self.ptt_button = ttk.Button(tuning, text="TX", style="Transmit.TButton")
-        self.ptt_button.grid(row=1, column=5)
+        self.ptt_button.grid(row=1, column=3)
         self.ptt_button.bind("<ButtonPress-1>", lambda _event: self.set_ptt(True))
         self.ptt_button.bind("<ButtonRelease-1>", lambda _event: self.set_ptt(False))
+        ttk.Label(tuning, textvariable=self.tx_source_text, style="Muted.TLabel").grid(row=1, column=4, padx=(8, 0))
+        self.frequency_entry.bind("<Return>", lambda _event: self.apply_frequency())
+        self.frequency_entry.bind("<MouseWheel>", self._frequency_wheel)
+        self.frequency_entry.bind("<Button-4>", self._frequency_wheel)
+        self.frequency_entry.bind("<Button-5>", self._frequency_wheel)
+        self.radio_mode_combo.bind("<<ComboboxSelected>>", lambda _event: self.apply_mode())
         tuning.columnconfigure(0, weight=1)
+
+        bands = ttk.Frame(self.radio_card, style="Card.TFrame")
+        bands.pack(fill="x", pady=(6, 0))
+        ttk.Label(bands, text="Діапазон:", style="Muted.TLabel").pack(side="left", padx=(0, 6))
+        self.band_buttons: list[tuple[ttk.Button, int]] = []
+        for label, mhz in (("160 м", 1.8), ("80 м", 3.5), ("40 м", 7.0), ("20 м", 14.0), ("15 м", 21.0), ("10 м", 28.0), ("6 м", 50.0)):
+            button = ttk.Button(bands, text=label, width=6, command=lambda value=mhz: self.set_band(value))
+            button.pack(side="left", padx=(0, 3))
+            self.band_buttons.append((button, round(mhz * 1_000_000)))
+
+        self.admin_tx_panel = ttk.Frame(self.radio_card, style="Card.TFrame")
+        self.admin_tx_panel.pack(fill="x", pady=(6, 0))
+        ttk.Label(self.admin_tx_panel, text="Ліміт TX (сек):", style="Muted.TLabel").pack(side="left")
+        ttk.Spinbox(self.admin_tx_panel, from_=1, to=600, width=6, textvariable=self.ptt_limit_text).pack(side="left", padx=(5, 8))
+        ttk.Checkbutton(self.admin_tx_panel, text="Без обмеження", variable=self.ptt_unlimited, command=self.set_tx_policy).pack(side="left")
+        ttk.Button(self.admin_tx_panel, text="Застосувати", command=self.set_tx_policy).pack(side="left", padx=(8, 8))
+        self.emergency_button = ttk.Button(self.admin_tx_panel, text="АВАРІЙНО ВИМКНУТИ TX", style="TransmitOn.TButton", command=self.emergency_ptt_off)
+        self.emergency_button.pack(side="right")
 
         audio = self._card(self.room_view)
         audio.pack(fill="x", pady=(0, 6))
@@ -233,15 +280,16 @@ class IcomShareClient:
         ttk.Label(audio_grid, textvariable=self.audio_input_label, style="Muted.TLabel").grid(row=0, column=0, sticky="w")
         self.audio_input_combo = ttk.Combobox(audio_grid, textvariable=self.audio_input_device, state="readonly")
         self.audio_input_combo.grid(row=1, column=0, sticky="ew", padx=(0, 8))
+        self.audio_input_combo.bind("<<ComboboxSelected>>", lambda _event: self._audio_device_changed())
         ttk.Label(audio_grid, text="Гучність входу", style="Muted.TLabel").grid(row=0, column=1, sticky="w")
         ttk.Scale(audio_grid, from_=0.0, to=1.5, variable=self.input_volume, command=self._set_input_gain, orient="horizontal", length=130).grid(row=1, column=1, padx=(0, 8))
 
         ttk.Label(audio_grid, textvariable=self.audio_output_label, style="Muted.TLabel").grid(row=2, column=0, sticky="w", pady=(8, 0))
         self.audio_output_combo = ttk.Combobox(audio_grid, textvariable=self.audio_output_device, state="readonly")
         self.audio_output_combo.grid(row=3, column=0, sticky="ew", padx=(0, 8))
+        self.audio_output_combo.bind("<<ComboboxSelected>>", lambda _event: self._audio_device_changed())
         ttk.Label(audio_grid, text="Гучність виходу", style="Muted.TLabel").grid(row=2, column=1, sticky="w", pady=(8, 0))
         ttk.Scale(audio_grid, from_=0.0, to=1.5, variable=self.output_volume, command=self._set_output_gain, orient="horizontal", length=130).grid(row=3, column=1, padx=(0, 8))
-        ttk.Button(audio_grid, text="Оновити аудіопристрої", command=self._refresh_audio_devices).grid(row=1, column=2, rowspan=3, sticky="ns")
         audio_grid.columnconfigure(0, weight=1)
 
         meters = ttk.Frame(audio, style="Card.TFrame")
@@ -349,6 +397,10 @@ class IcomShareClient:
                         threading.Thread(target=radio.close, daemon=True).start()
                 elif kind == "radio_result":
                     self._handle_radio_result(value)  # type: ignore[arg-type]
+                elif kind == "radio_poll":
+                    self._handle_radio_poll(value)  # type: ignore[arg-type]
+                elif kind == "radio_poll_error":
+                    self.radio_status_text.set(f"CAT тимчасово недоступний: {value}")
                 elif kind == "radio_error":
                     self.radio_connect_button.state(("!disabled",))
                     messagebox.showerror("Помилка IC-7300 CAT", str(value))
@@ -371,6 +423,10 @@ class IcomShareClient:
             self.radio_frequency = int(message.get("radioFrequency") or 0)
             self.radio_mode = str(message.get("radioMode") or "USB")
             self.radio_transmitting = bool(message.get("radioTransmitting"))
+            self.radio_transmitter = str(message.get("radioTransmitter") or "")
+            self.ptt_limit_seconds = int(message.get("pttLimitSeconds") or 0)
+            self.ptt_unlimited.set(self.ptt_limit_seconds == 0)
+            self.ptt_limit_text.set(str(self.ptt_limit_seconds or 15))
             self.radio_allowed_choice.set(self.radio_allowed)
             self.guest_min_frequency.set(f"{int(message.get('guestMinFrequency') or 100000) / 1_000_000:.6f}")
             self.guest_max_frequency.set(f"{int(message.get('guestMaxFrequency') or 200000000) / 1_000_000:.6f}")
@@ -395,9 +451,11 @@ class IcomShareClient:
         if is_admin:
             self.admin_serial_panel.pack(fill="x", pady=(0, 10))
             self.policy_panel.pack(fill="x", pady=(8, 10))
+            self.admin_tx_panel.pack(fill="x", pady=(6, 0))
         else:
             self.admin_serial_panel.pack_forget()
             self.policy_panel.pack_forget()
+            self.admin_tx_panel.pack_forget()
 
         self.radio_allowed_choice.set(self.radio_allowed)
         self.guest_policy_text.set(
@@ -406,27 +464,36 @@ class IcomShareClient:
         )
         if self.radio_frequency:
             self.radio_frequency_text.set(f"{self.radio_frequency / 1_000_000:.6f} МГц")
-            self.frequency_text.set(f"{self.radio_frequency / 1_000_000:.6f}")
+            if self.root.focus_get() != self.frequency_entry:
+                self.frequency_text.set(f"{self.radio_frequency / 1_000_000:.6f}")
         else:
             self.radio_frequency_text.set("---.------ MHz")
         self.radio_mode_choice.set(self.radio_mode)
 
         state = self._can_control_radio()
         self.frequency_entry.state(("!disabled",) if state else ("disabled",))
+        for button, hz in self.band_buttons:
+            allowed = state and (is_admin or self._guest_frequency_allowed(hz))
+            button.state(("!disabled",) if allowed else ("disabled",))
         guest_modes = tuple(self.allowed_guest_modes)
         self.radio_mode_combo.configure(values=tuple(MODE_CODES) if is_admin else guest_modes, state="readonly" if state else "disabled")
-        self.apply_radio_button.state(("!disabled",) if state else ("disabled",))
-        self.read_radio_button.state(("!disabled",) if state and is_admin else ("disabled",))
         self.ptt_button.state(("!disabled",) if state else ("disabled",))
         if self.radio_transmitting:
-            self.radio_status_text.set("ПЕРЕДАЧА — обмеження безпеки 15 секунд")
+            limit = "без обмеження" if self.ptt_limit_seconds == 0 else f"ліміт {self.ptt_limit_seconds} с"
+            source = "гість" if self.radio_transmitter == "guest" else "адміністратор"
+            self.radio_status_text.set(f"ПЕРЕДАЧА — {source} — {limit}")
             self.ptt_button.configure(text="TX ON")
+            self.ptt_button.configure(style="TransmitOn.TButton")
+            self.tx_source_text.set(f"TX: {source.upper()}")
         elif self.radio_available:
             authorization = "Гостя дозволено" if self.radio_allowed else "Лише адміністратор"
             self.radio_status_text.set(f"Підключено — {self.radio_mode} — {authorization}")
             self.ptt_button.configure(text="TX")
+            self.ptt_button.configure(style="Transmit.TButton")
+            self.tx_source_text.set("TX: ВИМКНЕНО")
         elif not is_admin or not self.radio:
             self.radio_status_text.set("Радіостанція недоступна — очікування адміністратора")
+            self.tx_source_text.set("TX: ВИМКНЕНО")
         elif is_admin:
             self.radio_status_text.set("Виберіть USB-порт CAT і підключіться")
 
@@ -501,6 +568,10 @@ class IcomShareClient:
         self._send_json({"type": "set-radio-policy", "policy": {"minHz": min_hz, "maxHz": max_hz, "modes": modes}})
 
     def apply_radio_settings(self) -> None:
+        self.apply_frequency()
+        self.apply_mode()
+
+    def apply_frequency(self) -> None:
         try:
             hz = round(float(self.frequency_text.get()) * 1_000_000)
             if not 100_000 <= hz <= 200_000_000:
@@ -515,15 +586,54 @@ class IcomShareClient:
             if hz < min_hz or hz > max_hz:
                 messagebox.showerror("Частота заборонена", f"Дозволений діапазон гостя: {self.guest_min_frequency.get()}–{self.guest_max_frequency.get()} МГц.")
                 return
+        self._send_json({"type": "radio-command", "command": {"action": "set-frequency", "hz": hz}})
+
+    def apply_mode(self) -> None:
+        selected_mode = self.radio_mode_choice.get()
+        if self.role == "guest":
             if selected_mode not in self.allowed_guest_modes:
                 messagebox.showerror("Режим заборонено", "Адміністратор не дозволив цей режим модуляції.")
                 return
-        self._send_json({"type": "radio-command", "command": {"action": "set-frequency", "hz": hz}})
         self._send_json({"type": "radio-command", "command": {"action": "set-mode", "mode": selected_mode}})
 
+    def set_band(self, mhz: float) -> None:
+        self.frequency_text.set(f"{mhz:.6f}")
+        self.apply_frequency()
+
+    def _frequency_wheel(self, event: tk.Event[tk.Misc]) -> str:
+        if str(self.frequency_entry.cget("state")) == "disabled":
+            return "break"
+        try:
+            hz = round(float(self.frequency_text.get()) * 1_000_000)
+        except ValueError:
+            return "break"
+        if getattr(event, "num", 0) == 4 or getattr(event, "delta", 0) > 0:
+            hz += 100
+        else:
+            hz -= 100
+        hz = max(100_000, min(200_000_000, hz))
+        self.frequency_text.set(f"{hz / 1_000_000:.6f}")
+        self.apply_frequency()
+        return "break"
+
+    def set_tx_policy(self) -> None:
+        if self.role != "admin":
+            return
+        try:
+            seconds = 0 if self.ptt_unlimited.get() else int(self.ptt_limit_text.get())
+            if seconds < 0 or seconds > 600:
+                raise ValueError
+        except ValueError:
+            messagebox.showerror("Некоректний ліміт TX", "Вкажіть ліміт від 1 до 600 секунд або увімкніть режим без обмеження.")
+            return
+        self._send_json({"type": "set-tx-policy", "seconds": seconds})
+
+    def emergency_ptt_off(self) -> None:
+        self._send_json({"type": "radio-command", "command": {"action": "ptt", "active": False}})
+
     def set_ptt(self, active: bool) -> None:
-        if active and self.ptt_timer is None:
-            self.ptt_timer = self.root.after(15_000, self._ptt_timeout)
+        if active and self.ptt_timer is None and self.ptt_limit_seconds > 0:
+            self.ptt_timer = self.root.after(self.ptt_limit_seconds * 1000, self._ptt_timeout)
         elif not active and self.ptt_timer is not None:
             self.root.after_cancel(self.ptt_timer)
             self.ptt_timer = None
@@ -531,7 +641,6 @@ class IcomShareClient:
 
     def _ptt_timeout(self) -> None:
         self.ptt_timer = None
-        messagebox.showwarning("Захист PTT", "Передавання зупинено через 15 секунд.")
         self.set_ptt(False)
 
     def _execute_radio_command(self, command: object) -> None:
@@ -581,6 +690,12 @@ class IcomShareClient:
         self._update_radio_ui()
         self._send_json({"type": "radio-state", "radio": state})
 
+    def _handle_radio_poll(self, state: dict[str, object]) -> None:
+        self.radio_frequency = int(state.get("frequency") or self.radio_frequency)
+        self.radio_mode = str(state.get("mode") or self.radio_mode)
+        self._update_radio_ui()
+        self._send_json({"type": "radio-state", "radio": state})
+
     def _send_json(self, value: dict[str, object]) -> None:
         if not self.socket or not self.socket.sock or not self.socket.sock.connected:
             messagebox.showerror("Немає з’єднання", "Спочатку підключіться до кімнати IcomShare.")
@@ -592,19 +707,20 @@ class IcomShareClient:
         try:
             devices = sd.query_devices()
         except (sd.PortAudioError, OSError) as error:
-            self.audio_input_combo.configure(values=())
-            self.audio_output_combo.configure(values=())
-            self.input_meter_text.set(f"Аудіопристрої недоступні: {error}")
+            if not self.audio_enabled:
+                self.input_meter_text.set(f"Аудіопристрої недоступні: {error}")
             return
         self.audio_input_devices = {"Системний за замовчуванням": None}
         self.audio_output_devices = {"Системний за замовчуванням": None}
+        signature: list[str] = []
         for index, device in enumerate(devices):
             name = str(device["name"])
-            label = f"{index}: {name}"
+            signature.append(f"{name}:{int(device['max_input_channels'])}:{int(device['max_output_channels'])}")
             if int(device["max_input_channels"]) > 0:
-                self.audio_input_devices[label] = index
+                self.audio_input_devices.setdefault(name, index)
             if int(device["max_output_channels"]) > 0:
-                self.audio_output_devices[label] = index
+                self.audio_output_devices.setdefault(name, index)
+        self.device_signature = "|".join(signature)
         self.audio_input_combo["values"] = list(self.audio_input_devices)
         self.audio_output_combo["values"] = list(self.audio_output_devices)
         if self.audio_input_device.get() not in self.audio_input_devices:
@@ -612,11 +728,86 @@ class IcomShareClient:
         if self.audio_output_device.get() not in self.audio_output_devices:
             self.audio_output_device.set("Системний за замовчуванням")
 
+    def _refresh_device_list_periodically(self) -> None:
+        if self.closing:
+            return
+        previous = self.device_signature
+        self._refresh_audio_devices()
+        if previous and self.device_signature != previous:
+            self._load_audio_preferences()
+            if self.audio_enabled:
+                self._stop_audio()
+                self.root.after(100, lambda: self._start_audio(show_error=False))
+            elif self.role and self.socket:
+                self.root.after(100, lambda: self._start_audio(show_error=False))
+        self.root.after(2000, self._refresh_device_list_periodically)
+
+    def _load_audio_preferences(self) -> None:
+        if self.role not in ("admin", "guest"):
+            return
+        roles = self.settings.get("audio", {})
+        prefs = roles.get(self.role, {}) if isinstance(roles, dict) else {}
+        if isinstance(prefs, dict):
+            input_name = str(prefs.get("input", self.audio_input_device.get()))
+            output_name = str(prefs.get("output", self.audio_output_device.get()))
+            if input_name in self.audio_input_devices:
+                self.audio_input_device.set(input_name)
+            if output_name in self.audio_output_devices:
+                self.audio_output_device.set(output_name)
+            try:
+                self.input_gain = max(0.0, min(1.5, float(prefs.get("inputGain", 1.0))))
+                self.output_gain = max(0.0, min(1.5, float(prefs.get("outputGain", 1.0))))
+            except (TypeError, ValueError):
+                self.input_gain = self.output_gain = 1.0
+            self.input_volume.set(self.input_gain)
+            self.output_volume.set(self.output_gain)
+
+    def _save_settings(self) -> None:
+        try:
+            path = settings_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(self.settings, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError:
+            pass
+
+    def _save_audio_preferences(self) -> None:
+        if self.role not in ("admin", "guest"):
+            return
+        audio = self.settings.setdefault("audio", {})
+        if not isinstance(audio, dict):
+            audio = {}
+            self.settings["audio"] = audio
+        audio[self.role] = {
+            "input": self.audio_input_device.get(),
+            "output": self.audio_output_device.get(),
+            "inputGain": self.input_gain,
+            "outputGain": self.output_gain,
+        }
+        self._save_settings()
+
+    def _audio_device_changed(self) -> None:
+        self._save_audio_preferences()
+        if self.audio_enabled:
+            self._stop_audio()
+            self.root.after(100, lambda: self._start_audio(show_error=True))
+
+    def _auto_start_audio(self) -> None:
+        if self.role and self.socket and not self.audio_enabled:
+            self._start_audio(show_error=False)
+
     def _set_input_gain(self, value: str) -> None:
         self.input_gain = float(value)
+        self._save_audio_preferences()
 
     def _set_output_gain(self, value: str) -> None:
         self.output_gain = float(value)
+        self._save_audio_preferences()
+
+    def toggle_audio(self) -> None:
+        if self.audio_enabled:
+            self._stop_audio()
+        else:
+            self._start_audio(show_error=True)
 
     def _draw_audio_meter(self, canvas: tk.Canvas, level: float, text: tk.StringVar, name: str) -> None:
         canvas.update_idletasks()
@@ -634,18 +825,38 @@ class IcomShareClient:
             text.set(f"{name}: немає сигналу")
 
     def _update_audio_meters(self) -> None:
-        if not self.closing:
-            self._draw_audio_meter(self.input_meter_canvas, self.input_level, self.input_meter_text, "Вхід")
-            self._draw_audio_meter(self.output_meter_canvas, self.output_level, self.output_meter_text, "Вихід")
-            self.root.after(100, self._update_audio_meters)
+        if self.closing:
+            return
+        self._draw_audio_meter(self.input_meter_canvas, self.input_level, self.input_meter_text, "Вхід")
+        self._draw_audio_meter(self.output_meter_canvas, self.output_level, self.output_meter_text, "Вихід")
+        self.root.after(100, self._update_audio_meters)
 
-    def toggle_audio(self) -> None:
+    def _poll_radio_periodically(self) -> None:
+        if self.closing:
+            return
+        if self.role == "admin" and self.radio and self.radio.connected and not self.radio_polling:
+            self.radio_polling = True
+
+            def poll() -> None:
+                try:
+                    assert self.radio
+                    state = {"available": True, "frequency": self.radio.read_frequency(), "mode": self.radio.read_mode()}
+                    self.last_radio_poll_error = ""
+                    self._event("radio_poll", state)
+                except Exception as error:
+                    text = str(error)
+                    if text != self.last_radio_poll_error:
+                        self.last_radio_poll_error = text
+                        self._event("radio_poll_error", text)
+                finally:
+                    self.radio_polling = False
+
+            threading.Thread(target=poll, daemon=True).start()
+        self.root.after(750, self._poll_radio_periodically)
+
+    def _start_audio(self, show_error: bool = True) -> None:
         if self.audio_enabled:
-            self._stop_audio()
-        else:
-            self._start_audio()
-
-    def _start_audio(self) -> None:
+            return
         try:
             input_device = self.audio_input_devices[self.audio_input_device.get()]
             output_device = self.audio_output_devices[self.audio_output_device.get()]
@@ -673,9 +884,12 @@ class IcomShareClient:
             self.status_text.set("Підключено — двосторонній звук активний")
             self.audio_input_combo.state(("disabled",))
             self.audio_output_combo.state(("disabled",))
-        except (sd.PortAudioError, ValueError, KeyError) as error:
+            self._save_audio_preferences()
+        except (sd.PortAudioError, ValueError, KeyError, OSError) as error:
             self._stop_audio()
-            messagebox.showerror("Помилка аудіопристрою", str(error))
+            self.status_text.set("Підключено — звук очікує доступного пристрою")
+            if show_error:
+                messagebox.showerror("Помилка аудіопристрою", str(error))
 
     def _stop_audio(self) -> None:
         for stream in (self.input_stream, self.output_stream):
@@ -755,6 +969,7 @@ class IcomShareClient:
         if self.socket:
             self.socket.close()
             self.socket = None
+        self.role = None
         self.sequence = 0
         self.status_text.set("Немає з’єднання")
         self.peer_text.set("Очікування другого учасника")

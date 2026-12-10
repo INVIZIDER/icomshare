@@ -24,6 +24,8 @@ export class RoomStore {
       radioFrequency: 0,
       radioMode: 'USB',
       radioTransmitting: false,
+      radioTransmitter: null,
+      pttLimitSeconds: 15,
       guestMinFrequency: 100000,
       guestMaxFrequency: 200000000,
       guestRadioModes: [...RADIO_MODES],
@@ -82,6 +84,15 @@ export class RoomStore {
     return room;
   }
 
+  setTxPolicy(room, socket, seconds) {
+    if (room.admin !== socket) throw new RoomError('Лише адміністратор може налаштовувати безпеку TX.', 'FORBIDDEN');
+    if (!Number.isInteger(seconds) || seconds < 0 || seconds > 600) {
+      throw new RoomError('Ліміт TX має бути від 1 до 600 секунд або 0 для без обмеження.', 'INVALID_TX_POLICY');
+    }
+    room.pttLimitSeconds = seconds;
+    return room;
+  }
+
   acceptRadioCommand(room, socket, command) {
     if (!command || !RADIO_ACTIONS.has(command.action)) {
       throw new RoomError('Невідома команда радіостанції.', 'INVALID_RADIO_COMMAND');
@@ -108,6 +119,10 @@ export class RoomStore {
     if (command.action === 'ptt' && typeof command.active !== 'boolean') {
       throw new RoomError('PTT має бути true або false.', 'INVALID_RADIO_COMMAND');
     }
+    if (command.action === 'ptt') {
+      room.radioTransmitting = command.active;
+      room.radioTransmitter = command.active ? (socket === room.admin ? 'admin' : 'guest') : null;
+    }
     return { action: command.action, hz: command.hz, mode: command.mode, active: command.active };
   }
 
@@ -116,7 +131,10 @@ export class RoomStore {
     if (typeof radio.available === 'boolean') room.radioAvailable = radio.available;
     if (Number.isInteger(radio.frequency)) room.radioFrequency = radio.frequency;
     if (RADIO_MODES.has(radio.mode)) room.radioMode = radio.mode;
-    if (typeof radio.transmitting === 'boolean') room.radioTransmitting = radio.transmitting;
+    if (typeof radio.transmitting === 'boolean') {
+      room.radioTransmitting = radio.transmitting;
+      if (!radio.transmitting) room.radioTransmitter = null;
+    }
     return room;
   }
 
@@ -130,6 +148,8 @@ export class RoomStore {
       radioFrequency: room.radioFrequency,
       radioMode: room.radioMode,
       radioTransmitting: room.radioTransmitting,
+      radioTransmitter: room.radioTransmitter,
+      pttLimitSeconds: room.pttLimitSeconds,
       guestMinFrequency: room.guestMinFrequency,
       guestMaxFrequency: room.guestMaxFrequency,
       guestRadioModes: room.guestRadioModes,

@@ -97,3 +97,25 @@ test('administrator radio policy restricts only the guest', () => {
     7074000,
   );
 });
+
+test('administrator TX policy and transmitter state are synchronized', () => {
+  const store = new RoomStore();
+  const admin = {};
+  const guest = {};
+  const room = store.createRoom(admin);
+  store.joinRoom(room.code, guest);
+  store.setRadioAllowed(room, admin, true);
+
+  store.setTxPolicy(room, admin, 30);
+  assert.equal(store.state(room).pttLimitSeconds, 30);
+  store.acceptRadioCommand(room, guest, { action: 'ptt', active: true });
+  assert.equal(store.state(room).radioTransmitting, true);
+  assert.equal(store.state(room).radioTransmitter, 'guest');
+  store.acceptRadioCommand(room, admin, { action: 'ptt', active: false });
+  assert.equal(store.state(room).radioTransmitting, false);
+  assert.equal(store.state(room).radioTransmitter, null);
+  assert.throws(
+    () => store.setTxPolicy(room, guest, 10),
+    (error) => error.code === 'FORBIDDEN',
+  );
+});

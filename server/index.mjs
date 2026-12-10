@@ -41,17 +41,19 @@ function forcePttOff(room) {
   const wasActive = room.radioTransmitting || pttTimers.has(room);
   clearPttTimer(room);
   room.radioTransmitting = false;
+  room.radioTransmitter = null;
   if (wasActive) {
     send(room.admin, { type: 'radio-command', command: { action: 'ptt', active: false } });
   }
 }
 
 function schedulePttLimit(room) {
-  if (pttTimers.has(room)) return;
+  clearPttTimer(room);
+  if (room.pttLimitSeconds === 0) return;
   const timer = setTimeout(() => {
     forcePttOff(room);
     sendState(room);
-  }, 15_000);
+  }, room.pttLimitSeconds * 1000);
   timer.unref();
   pttTimers.set(room, timer);
 }
@@ -106,6 +108,15 @@ wss.on('connection', (socket) => {
         return;
       }
 
+      if (message.type === 'set-tx-policy') {
+        const session = sessions.get(socket);
+        if (!session) throw new RoomError('Спочатку приєднайтеся до кімнати, щоб налаштовувати TX.', 'NO_ROOM');
+        rooms.setTxPolicy(session.room, socket, message.seconds);
+        if (session.room.radioTransmitting) schedulePttLimit(session.room);
+        sendState(session.room);
+        return;
+      }
+
       if (message.type === 'radio-command') {
         const session = sessions.get(socket);
         if (!session) throw new RoomError('Спочатку приєднайтеся до кімнати, щоб керувати радіостанцією.', 'NO_ROOM');
@@ -115,6 +126,7 @@ wss.on('connection', (socket) => {
           else clearPttTimer(session.room);
         }
         send(session.room.admin, { type: 'radio-command', command });
+        if (command.action === 'ptt') sendState(session.room);
         return;
       }
 

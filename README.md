@@ -6,13 +6,15 @@ IcomShare is a Tkinter desktop application for private rooms with one administra
 
 - Create or join a room with a six-character code.
 - Bidirectional PCM16 audio: transceiver RX is sent to the guest, while guest input is sent to the administrator's transceiver output path.
-- Separate input/output audio device selection and independent local gain controls for administrator and guest.
+- Separate input/output audio devices selected by stable device name, remembered independently for administrator and guest.
+- Audio starts automatically after joining, follows USB device reconnection, and exposes independent local gain controls.
 - Live green/red input and output signal meters on both sides.
 - Clear, neutral gray Tkinter desktop interface.
 - IC-7300 USB CI-V CAT control for frequency, mode, and press-to-talk.
 - Guest control starts only after explicit administrator authorization.
 - Administrator defines guest frequency range and allowed modulation modes.
-- Server and desktop PTT watchdogs stop transmission after 15 seconds.
+- Administrator controls the PTT watchdog (1–600 seconds or unlimited), with visible TX source and emergency stop.
+- CAT frequency and mode are polled automatically; Enter, mode selection, mouse wheel, and band shortcuts apply changes.
 
 ## Requirements
 
@@ -92,7 +94,7 @@ For production, forward only TCP 443 to an HTTPS reverse proxy, keep port 3000 b
 2. In IcomShare, create a room and select the IC-7300 USB CAT serial port. Do not select the USB audio device as the CAT port.
 3. Choose the baud rate configured under the radio's SET > Connectors > CI-V settings. The application currently uses CI-V address `94h`.
 4. Connect the CAT port, verify the displayed frequency, then enable **Allow the connected guest to tune and transmit** if appropriate.
-5. Use **Hold to transmit** only while monitoring the radio and its audio path. Releasing the button sends PTT off immediately, and a 15-second watchdog provides a secondary stop.
+5. Use **Hold to transmit** only while monitoring the radio and its audio path. Releasing the button sends PTT off immediately, and the administrator-configured watchdog provides a secondary stop. The same administrator can trigger emergency PTT off at any time.
 
 Before enabling guest control, the administrator can set an allowed frequency range and select the modulation modes the guest may use. These limits are enforced both in the guest interface and again by the relay server. Administrator commands are not restricted by the guest policy.
 
