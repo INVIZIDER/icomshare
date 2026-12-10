@@ -5,8 +5,9 @@ IcomShare is a Tkinter desktop application for private rooms with one administra
 ## Features
 
 - Create or join a room with a six-character code.
-- Fixed audio flow: the transceiver-owning administrator sends PCM16 audio to the guest.
-- Uses the operating system default audio devices without input/output selection or volume panels.
+- Bidirectional PCM16 audio: transceiver RX is sent to the guest, while guest input is sent to the administrator's transceiver output path.
+- Separate input/output audio device selection and independent local gain controls for administrator and guest.
+- Live green/red input and output signal meters on both sides.
 - Clear, neutral gray Tkinter desktop interface.
 - IC-7300 USB CI-V CAT control for frequency, mode, and press-to-talk.
 - Guest control starts only after explicit administrator authorization.

@@ -23,8 +23,8 @@ class IcomShareClient:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("IcomShare — IC-7300")
-        self.root.geometry("980x680")
-        self.root.minsize(800, 560)
+        self.root.geometry("980x760")
+        self.root.minsize(800, 620)
 
         self.events: queue.Queue[tuple[str, object]] = queue.Queue()
         self.socket: websocket.WebSocketApp | None = None
@@ -40,6 +40,13 @@ class IcomShareClient:
         self.audio_enabled = False
         self.closing = False
         self.sequence = 0
+        self.input_level = 0.0
+        self.output_level = 0.0
+        self.input_gain = 1.0
+        self.output_gain = 1.0
+
+        self.audio_input_devices: dict[str, int | None] = {"Системний за замовчуванням": None}
+        self.audio_output_devices: dict[str, int | None] = {"Системний за замовчуванням": None}
 
         self.radio: IC7300 | None = None
         self.radio_allowed = False
@@ -67,43 +74,41 @@ class IcomShareClient:
         self.guest_max_frequency = tk.StringVar(value="200.000000")
         self.guest_mode_vars = {mode: tk.BooleanVar(value=True) for mode in MODE_CODES}
         self.guest_policy_text = tk.StringVar(value="Обмеження гостя: 0.100000–200.000000 МГц; усі режими")
+        self.audio_input_device = tk.StringVar(value="Системний за замовчуванням")
+        self.audio_output_device = tk.StringVar(value="Системний за замовчуванням")
+        self.audio_input_label = tk.StringVar(value="Аудіовхід (IN)")
+        self.audio_output_label = tk.StringVar(value="Аудіовихід (OUT)")
+        self.input_volume = tk.DoubleVar(value=1.0)
+        self.output_volume = tk.DoubleVar(value=1.0)
+        self.input_meter_text = tk.StringVar(value="Вхід: немає сигналу")
+        self.output_meter_text = tk.StringVar(value="Вихід: немає сигналу")
 
         self._configure_style()
         self._build_ui()
         self._refresh_serial_ports()
+        self._refresh_audio_devices()
         self._show_welcome()
         self.root.after(30, self._drain_events)
+        self.root.after(100, self._update_audio_meters)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
     def _configure_style(self) -> None:
-        self.root.configure(bg="#f0f0f0")
+        background = "#d9d9d9"
+        self.root.configure(bg=background)
         style = ttk.Style(self.root)
-        style.theme_use("clam")
-        style.configure("TFrame", background="#f0f0f0")
-        style.configure("Card.TFrame", background="#f0f0f0", relief="groove", borderwidth=1)
-        style.configure("TLabel", background="#f0f0f0", foreground="#111111", font=("TkDefaultFont", 10))
-        style.configure("Card.TLabel", background="#f0f0f0", foreground="#111111", font=("TkDefaultFont", 10))
-        style.configure("Muted.TLabel", background="#f0f0f0", foreground="#444444", font=("TkDefaultFont", 9))
-        style.configure("Title.TLabel", background="#f0f0f0", foreground="#111111", font=("TkDefaultFont", 16, "bold"))
-        style.configure("Accent.TLabel", background="#f0f0f0", foreground="#111111", font=("TkDefaultFont", 10, "bold"))
-        style.configure("Code.TLabel", background="#f0f0f0", foreground="#111111", font=("TkFixedFont", 12, "bold"))
-        style.configure(
-            "TButton",
-            background="#e1e1e1",
-            foreground="#111111",
-            borderwidth=1,
-            relief="raised",
-            padding=(10, 4),
-            font=("TkDefaultFont", 9),
-        )
-        style.map("TButton", background=[("active", "#d6d6d6"), ("pressed", "#c8c8c8"), ("disabled", "#eeeeee")], foreground=[("disabled", "#888888")])
-        style.configure("Primary.TButton", background="#e1e1e1", foreground="#111111")
-        style.map("Primary.TButton", background=[("active", "#d6d6d6"), ("pressed", "#c8c8c8"), ("disabled", "#eeeeee")])
-        style.configure("Transmit.TButton", background="#e1e1e1", foreground="#111111")
-        style.map("Transmit.TButton", background=[("active", "#c8c8c8"), ("pressed", "#bdbdbd"), ("disabled", "#eeeeee")], foreground=[("disabled", "#888888")])
-        style.configure("Dark.TEntry", fieldbackground="#ffffff", foreground="#111111", insertcolor="#111111", borderwidth=1, relief="sunken", padding=(4, 3))
-        style.configure("TCombobox", fieldbackground="#ffffff", foreground="#111111", background="#e1e1e1", arrowsize=14)
-        style.configure("TCheckbutton", background="#f0f0f0", foreground="#111111", font=("TkDefaultFont", 9))
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+        style.configure("TFrame", background=background)
+        style.configure("Card.TFrame", background=background, relief="flat", borderwidth=0)
+        style.configure("TLabel", background=background)
+        style.configure("Card.TLabel", background=background)
+        style.configure("Muted.TLabel", background=background)
+        style.configure("Title.TLabel", background=background, font=("TkDefaultFont", 12, "bold"))
+        style.configure("Accent.TLabel", background=background, font=("TkDefaultFont", 10, "bold"))
+        style.configure("Code.TLabel", background=background, font=("TkFixedFont", 11, "bold"))
+        style.configure("Primary.TButton")
+        style.configure("Transmit.TButton")
+        style.configure("Dark.TEntry")
 
     def _build_ui(self) -> None:
         header = ttk.Frame(self.root, padding=(10, 8))
@@ -119,7 +124,7 @@ class IcomShareClient:
         self._build_room()
 
     def _card(self, parent: tk.Misc, **kwargs: object) -> ttk.Frame:
-        return ttk.Frame(parent, style="Card.TFrame", padding=10, **kwargs)
+        return ttk.Frame(parent, style="Card.TFrame", padding=6, **kwargs)
 
     def _build_welcome(self) -> None:
         connection = self._card(self.welcome_view)
@@ -154,14 +159,14 @@ class IcomShareClient:
         ttk.Button(top, text="Вийти з кімнати", command=self.leave_room).pack(side="right")
 
         connection = self._card(self.room_view)
-        connection.pack(fill="x", pady=(20, 14))
+        connection.pack(fill="x", pady=(8, 6))
         connection_grid = ttk.Frame(connection, style="Card.TFrame")
         connection_grid.pack(fill="x")
         ttk.Label(connection_grid, textvariable=self.status_text, style="Card.TLabel").pack(side="left")
         ttk.Label(connection_grid, textvariable=self.peer_text, style="Muted.TLabel").pack(side="right")
 
         self.radio_card = self._card(self.room_view)
-        self.radio_card.pack(fill="x", pady=(0, 14))
+        self.radio_card.pack(fill="x", pady=(0, 6))
         ttk.Label(self.radio_card, text="IC-7300", style="Card.TLabel", font=("TkDefaultFont", 11, "bold")).pack(anchor="w")
         ttk.Label(self.radio_card, textvariable=self.radio_status_text, style="Muted.TLabel").pack(anchor="w", pady=(5, 10))
 
@@ -219,10 +224,40 @@ class IcomShareClient:
         self.ptt_button.bind("<ButtonRelease-1>", lambda _event: self.set_ptt(False))
         tuning.columnconfigure(0, weight=1)
 
+        audio = self._card(self.room_view)
+        audio.pack(fill="x", pady=(0, 6))
+        ttk.Label(audio, text="Аудіозв’язок", style="Card.TLabel", font=("TkDefaultFont", 11, "bold")).pack(anchor="w")
+        audio_grid = ttk.Frame(audio, style="Card.TFrame")
+        audio_grid.pack(fill="x", pady=(8, 0))
+
+        ttk.Label(audio_grid, textvariable=self.audio_input_label, style="Muted.TLabel").grid(row=0, column=0, sticky="w")
+        self.audio_input_combo = ttk.Combobox(audio_grid, textvariable=self.audio_input_device, state="readonly")
+        self.audio_input_combo.grid(row=1, column=0, sticky="ew", padx=(0, 8))
+        ttk.Label(audio_grid, text="Гучність входу", style="Muted.TLabel").grid(row=0, column=1, sticky="w")
+        ttk.Scale(audio_grid, from_=0.0, to=1.5, variable=self.input_volume, command=self._set_input_gain, orient="horizontal", length=130).grid(row=1, column=1, padx=(0, 8))
+
+        ttk.Label(audio_grid, textvariable=self.audio_output_label, style="Muted.TLabel").grid(row=2, column=0, sticky="w", pady=(8, 0))
+        self.audio_output_combo = ttk.Combobox(audio_grid, textvariable=self.audio_output_device, state="readonly")
+        self.audio_output_combo.grid(row=3, column=0, sticky="ew", padx=(0, 8))
+        ttk.Label(audio_grid, text="Гучність виходу", style="Muted.TLabel").grid(row=2, column=1, sticky="w", pady=(8, 0))
+        ttk.Scale(audio_grid, from_=0.0, to=1.5, variable=self.output_volume, command=self._set_output_gain, orient="horizontal", length=130).grid(row=3, column=1, padx=(0, 8))
+        ttk.Button(audio_grid, text="Оновити аудіопристрої", command=self._refresh_audio_devices).grid(row=1, column=2, rowspan=3, sticky="ns")
+        audio_grid.columnconfigure(0, weight=1)
+
+        meters = ttk.Frame(audio, style="Card.TFrame")
+        meters.pack(fill="x", pady=(10, 0))
+        self.input_meter_canvas = tk.Canvas(meters, height=14, width=280, highlightthickness=0, bg="#d9d9d9")
+        self.input_meter_canvas.grid(row=0, column=0, sticky="ew", padx=(0, 10))
+        ttk.Label(meters, textvariable=self.input_meter_text, style="Muted.TLabel", width=24).grid(row=0, column=1, sticky="w")
+        self.output_meter_canvas = tk.Canvas(meters, height=14, width=280, highlightthickness=0, bg="#d9d9d9")
+        self.output_meter_canvas.grid(row=1, column=0, sticky="ew", padx=(0, 10), pady=(5, 0))
+        ttk.Label(meters, textvariable=self.output_meter_text, style="Muted.TLabel", width=24).grid(row=1, column=1, sticky="w", pady=(5, 0))
+        meters.columnconfigure(0, weight=1)
+
         controls = ttk.Frame(self.room_view)
         controls.pack(fill="x")
 
-        self.audio_button = ttk.Button(controls, text="Запустити звук", style="Primary.TButton", command=self.toggle_audio)
+        self.audio_button = ttk.Button(controls, text="Запустити двосторонній звук", style="Primary.TButton", command=self.toggle_audio)
         self.audio_button.pack(side="left")
 
     def _show_welcome(self) -> None:
@@ -235,9 +270,12 @@ class IcomShareClient:
         self.role_label.configure(text="Адміністратор" if self.role == "admin" else "Гість")
         self.code_text.set(self.room_code)
         if self.role == "admin":
-            self.audio_button.configure(text="Запустити звук радіостанції")
+            self.audio_input_label.set("Вхід від трансивера (RX → гість)")
+            self.audio_output_label.set("Вихід до трансивера (гість → TX)")
         else:
-            self.audio_button.configure(text="Запустити приймання звуку")
+            self.audio_input_label.set("Вхід клієнта (IN → трансивер)")
+            self.audio_output_label.set("Вихід клієнта (RX → OUT)")
+        self.audio_button.configure(text="Запустити двосторонній звук")
         self._update_radio_ui()
 
     def _refresh_serial_ports(self) -> None:
@@ -550,8 +588,56 @@ class IcomShareClient:
         with self.socket_send_lock:
             self.socket.send(json.dumps(value))
 
-    def _is_sender(self) -> bool:
-        return self.role == "admin"
+    def _refresh_audio_devices(self) -> None:
+        try:
+            devices = sd.query_devices()
+        except (sd.PortAudioError, OSError) as error:
+            self.audio_input_combo.configure(values=())
+            self.audio_output_combo.configure(values=())
+            self.input_meter_text.set(f"Аудіопристрої недоступні: {error}")
+            return
+        self.audio_input_devices = {"Системний за замовчуванням": None}
+        self.audio_output_devices = {"Системний за замовчуванням": None}
+        for index, device in enumerate(devices):
+            name = str(device["name"])
+            label = f"{index}: {name}"
+            if int(device["max_input_channels"]) > 0:
+                self.audio_input_devices[label] = index
+            if int(device["max_output_channels"]) > 0:
+                self.audio_output_devices[label] = index
+        self.audio_input_combo["values"] = list(self.audio_input_devices)
+        self.audio_output_combo["values"] = list(self.audio_output_devices)
+        if self.audio_input_device.get() not in self.audio_input_devices:
+            self.audio_input_device.set("Системний за замовчуванням")
+        if self.audio_output_device.get() not in self.audio_output_devices:
+            self.audio_output_device.set("Системний за замовчуванням")
+
+    def _set_input_gain(self, value: str) -> None:
+        self.input_gain = float(value)
+
+    def _set_output_gain(self, value: str) -> None:
+        self.output_gain = float(value)
+
+    def _draw_audio_meter(self, canvas: tk.Canvas, level: float, text: tk.StringVar, name: str) -> None:
+        canvas.update_idletasks()
+        width = max(40, canvas.winfo_width())
+        height = max(12, canvas.winfo_height())
+        active = level > 0.0005
+        decibels = 20.0 * np.log10(max(level, 1e-6))
+        ratio = max(0.0, min(1.0, (decibels + 60.0) / 60.0))
+        canvas.delete("meter")
+        canvas.create_rectangle(0, 0, width, height, fill="#6e2929", outline="#5b2020", tags="meter")
+        if active:
+            canvas.create_rectangle(0, 0, max(2, width * ratio), height, fill="#35a853", outline="", tags="meter")
+            text.set(f"{name}: {decibels:>5.1f} dB")
+        else:
+            text.set(f"{name}: немає сигналу")
+
+    def _update_audio_meters(self) -> None:
+        if not self.closing:
+            self._draw_audio_meter(self.input_meter_canvas, self.input_level, self.input_meter_text, "Вхід")
+            self._draw_audio_meter(self.output_meter_canvas, self.output_level, self.output_meter_text, "Вихід")
+            self.root.after(100, self._update_audio_meters)
 
     def toggle_audio(self) -> None:
         if self.audio_enabled:
@@ -561,29 +647,33 @@ class IcomShareClient:
 
     def _start_audio(self) -> None:
         try:
-            if self.role == "admin":
-                self.input_stream = sd.RawInputStream(
-                    samplerate=SAMPLE_RATE,
-                    blocksize=BLOCK_SIZE,
-                    channels=1,
-                    dtype="int16",
-                    callback=self._input_callback,
-                )
-                self.input_stream.start()
-            else:
-                self.output_stream = sd.RawOutputStream(
-                    samplerate=SAMPLE_RATE,
-                    blocksize=BLOCK_SIZE,
-                    channels=1,
-                    dtype="int16",
-                    callback=self._output_callback,
-                    latency="low",
-                )
-                self.output_stream.start()
+            input_device = self.audio_input_devices[self.audio_input_device.get()]
+            output_device = self.audio_output_devices[self.audio_output_device.get()]
+            self.input_stream = sd.RawInputStream(
+                samplerate=SAMPLE_RATE,
+                blocksize=BLOCK_SIZE,
+                channels=1,
+                dtype="int16",
+                device=input_device,
+                callback=self._input_callback,
+            )
+            self.output_stream = sd.RawOutputStream(
+                samplerate=SAMPLE_RATE,
+                blocksize=BLOCK_SIZE,
+                channels=1,
+                dtype="int16",
+                device=output_device,
+                callback=self._output_callback,
+                latency="low",
+            )
+            self.output_stream.start()
+            self.input_stream.start()
             self.audio_enabled = True
             self.audio_button.configure(text="Зупинити звук")
-            self.status_text.set("Підключено — звук активний")
-        except (sd.PortAudioError, ValueError) as error:
+            self.status_text.set("Підключено — двосторонній звук активний")
+            self.audio_input_combo.state(("disabled",))
+            self.audio_output_combo.state(("disabled",))
+        except (sd.PortAudioError, ValueError, KeyError) as error:
             self._stop_audio()
             messagebox.showerror("Помилка аудіопристрою", str(error))
 
@@ -598,11 +688,24 @@ class IcomShareClient:
         self.input_stream = None
         self.output_stream = None
         self.audio_enabled = False
-        self.audio_button.configure(text="Запустити звук радіостанції" if self.role == "admin" else "Запустити приймання звуку")
+        self.audio_button.configure(text="Запустити двосторонній звук")
+        self.audio_input_combo.state(("!disabled",))
+        self.audio_output_combo.state(("!disabled",))
+        self.input_level = 0.0
+        self.output_level = 0.0
+        while True:
+            try:
+                self.playback_chunks.get_nowait()
+            except queue.Empty:
+                break
 
     def _input_callback(self, indata: object, _frames: int, _time: object, _status: sd.CallbackFlags) -> None:
-        samples = np.frombuffer(indata, dtype=np.int16)
-        if not self._is_sender() or not self.socket or not self.socket.sock or not self.socket.sock.connected:
+        samples = np.frombuffer(indata, dtype=np.int16).astype(np.float64)
+        samples *= self.input_gain
+        np.clip(samples, -32768, 32767, out=samples)
+        samples = samples.astype(np.int16)
+        self.input_level = float(np.sqrt(np.mean(samples.astype(np.float64) ** 2)) / 32768.0)
+        if not self.socket or not self.socket.sock or not self.socket.sock.connected:
             return
         packet = struct.pack("<II", self.sequence, SAMPLE_RATE) + samples.tobytes()
         self.sequence = (self.sequence + 1) & 0xFFFFFFFF
@@ -621,11 +724,15 @@ class IcomShareClient:
             pass
         if len(data) < needed:
             data += b"\0" * (needed - len(data))
-        samples = np.frombuffer(data[:needed], dtype=np.int16)
+        samples = np.frombuffer(data[:needed], dtype=np.int16).astype(np.float64)
+        samples *= self.output_gain
+        np.clip(samples, -32768, 32767, out=samples)
+        samples = samples.astype(np.int16)
+        self.output_level = float(np.sqrt(np.mean(samples.astype(np.float64) ** 2)) / 32768.0)
         outdata[:] = samples.tobytes()
 
     def _receive_audio(self, packet: bytes) -> None:
-        if not self.audio_enabled or len(packet) < 9 or self._is_sender():
+        if not self.audio_enabled or len(packet) < 10:
             return
         pcm = packet[8:]
         if len(pcm) % 2:

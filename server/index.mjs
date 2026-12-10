@@ -60,8 +60,9 @@ function relayAudio(socket, data) {
   const session = sessions.get(socket);
   if (!session) return;
   const room = session.room;
-  if (!room || data.length < 10 || session.role !== 'admin') return;
-  if (room.guest?.readyState === WebSocket.OPEN) room.guest.send(data);
+  if (!room || data.length < 10) return;
+  const recipient = session.role === 'admin' ? room.guest : room.admin;
+  if (recipient?.readyState === WebSocket.OPEN) recipient.send(data);
 }
 
 wss.on('connection', (socket) => {
