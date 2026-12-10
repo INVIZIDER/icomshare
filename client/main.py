@@ -23,8 +23,8 @@ class IcomShareClient:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("IcomShare")
-        self.root.geometry("980x780")
-        self.root.minsize(820, 680)
+        self.root.geometry("980x720")
+        self.root.minsize(840, 620)
 
         self.events: queue.Queue[tuple[str, object]] = queue.Queue()
         self.socket: websocket.WebSocketApp | None = None
@@ -76,32 +76,32 @@ class IcomShareClient:
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
     def _configure_style(self) -> None:
-        self.root.configure(bg="#2f3237")
+        self.root.configure(bg="#25282c")
         style = ttk.Style(self.root)
         style.theme_use("clam")
-        style.configure("TFrame", background="#2f3237")
-        style.configure("Card.TFrame", background="#e5e7e9", relief="flat")
-        style.configure("TLabel", background="#2f3237", foreground="#f3f4f5", font=("Arial", 11))
-        style.configure("Card.TLabel", background="#e5e7e9", foreground="#202327", font=("Arial", 11))
-        style.configure("Muted.TLabel", background="#e5e7e9", foreground="#5f656d", font=("Arial", 10))
-        style.configure("Title.TLabel", background="#2f3237", foreground="#ffffff", font=("Arial", 26, "bold"))
-        style.configure("Accent.TLabel", background="#2f3237", foreground="#d8dde2", font=("Arial", 10, "bold"))
-        style.configure("Code.TLabel", background="#e5e7e9", foreground="#25292d", font=("Consolas", 20, "bold"))
-        style.configure("TButton", background="#50565d", foreground="#ffffff", borderwidth=0, padding=(14, 9), font=("Arial", 10, "bold"))
-        style.map("TButton", background=[("active", "#666d75"), ("disabled", "#a9adb1")])
-        style.configure("Primary.TButton", background="#68717a", foreground="#ffffff")
-        style.map("Primary.TButton", background=[("active", "#7b858f")])
-        style.configure("Transmit.TButton", background="#a94a4a", foreground="#ffffff")
-        style.map("Transmit.TButton", background=[("active", "#c45b5b")])
-        style.configure("Dark.TEntry", fieldbackground="#ffffff", foreground="#202327", insertcolor="#202327", borderwidth=1, relief="solid")
-        style.configure("TCombobox", fieldbackground="#ffffff", foreground="#202327", background="#c8ccd0", arrowsize=16)
-        style.configure("TCheckbutton", background="#e5e7e9", foreground="#202327")
+        style.configure("TFrame", background="#25282c")
+        style.configure("Card.TFrame", background="#3b3f44", relief="flat")
+        style.configure("TLabel", background="#25282c", foreground="#f2f3f4", font=("Arial", 11))
+        style.configure("Card.TLabel", background="#3b3f44", foreground="#f2f3f4", font=("Arial", 11))
+        style.configure("Muted.TLabel", background="#3b3f44", foreground="#c4c8cc", font=("Arial", 10))
+        style.configure("Title.TLabel", background="#25282c", foreground="#ffffff", font=("Arial", 22, "bold"))
+        style.configure("Accent.TLabel", background="#25282c", foreground="#ffffff", font=("Arial", 10, "bold"))
+        style.configure("Code.TLabel", background="#3b3f44", foreground="#ffffff", font=("Consolas", 16, "bold"))
+        style.configure("TButton", background="#646a71", foreground="#ffffff", borderwidth=0, padding=(12, 8), font=("Arial", 10, "bold"))
+        style.map("TButton", background=[("active", "#767d85"), ("disabled", "#4c5055")], foreground=[("disabled", "#969ba1")])
+        style.configure("Primary.TButton", background="#717980", foreground="#ffffff")
+        style.map("Primary.TButton", background=[("active", "#858e96"), ("disabled", "#4c5055")])
+        style.configure("Transmit.TButton", background="#a74444", foreground="#ffffff")
+        style.map("Transmit.TButton", background=[("active", "#bd5252"), ("disabled", "#51555a")], foreground=[("disabled", "#969ba1")])
+        style.configure("Dark.TEntry", fieldbackground="#f3f4f5", foreground="#17191c", insertcolor="#17191c", borderwidth=0, relief="flat")
+        style.configure("TCombobox", fieldbackground="#f3f4f5", foreground="#17191c", background="#a9afb5", arrowsize=16)
+        style.configure("TCheckbutton", background="#3b3f44", foreground="#f2f3f4")
 
     def _build_ui(self) -> None:
         header = ttk.Frame(self.root, padding=(28, 18))
         header.pack(fill="x")
         ttk.Label(header, text="ICOMSHARE", style="Accent.TLabel").pack(side="left")
-        ttk.Label(header, text="IC-7300 remote station", style="TLabel").pack(side="right")
+        ttk.Label(header, text="IC-7300 control", style="TLabel").pack(side="right")
 
         self.content = ttk.Frame(self.root, padding=(34, 20))
         self.content.pack(fill="both", expand=True)
@@ -114,14 +114,7 @@ class IcomShareClient:
         return ttk.Frame(parent, style="Card.TFrame", padding=24, **kwargs)
 
     def _build_welcome(self) -> None:
-        ttk.Label(self.welcome_view, text="Remote IC-7300 control", style="Accent.TLabel").pack(anchor="w", pady=(12, 8))
-        ttk.Label(self.welcome_view, text="One transceiver. One trusted guest.", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(
-            self.welcome_view,
-            text="The administrator owns the radio and controls guest frequency, modulation, and transmit permissions.",
-            style="TLabel",
-            wraplength=820,
-        ).pack(anchor="w", pady=(16, 30))
+        ttk.Label(self.welcome_view, text="IC-7300 CONTROL", style="Title.TLabel").pack(anchor="w", pady=(4, 18))
 
         cards = ttk.Frame(self.welcome_view)
         cards.pack(fill="x")
@@ -164,15 +157,9 @@ class IcomShareClient:
         ttk.Label(connection_grid, textvariable=self.status_text, style="Card.TLabel").pack(side="left")
         ttk.Label(connection_grid, textvariable=self.peer_text, style="Muted.TLabel").pack(side="right")
 
-        self.audio_info = self._card(self.room_view)
-        self.audio_info.pack(fill="x", pady=(0, 14))
-        ttk.Label(self.audio_info, text="Radio audio", style="Card.TLabel", font=("Arial", 14, "bold")).pack(anchor="w")
-        self.audio_description = ttk.Label(self.audio_info, text="The transceiver owner sends system audio to the guest.", style="Muted.TLabel")
-        self.audio_description.pack(anchor="w", pady=(6, 0))
-
         self.radio_card = self._card(self.room_view)
         self.radio_card.pack(fill="x", pady=(0, 14))
-        ttk.Label(self.radio_card, text="Icom IC-7300 remote control", style="Card.TLabel", font=("Arial", 14, "bold")).pack(anchor="w")
+        ttk.Label(self.radio_card, text="IC-7300", style="Card.TLabel", font=("Arial", 14, "bold")).pack(anchor="w")
         ttk.Label(self.radio_card, textvariable=self.radio_status_text, style="Muted.TLabel").pack(anchor="w", pady=(5, 10))
 
         self.admin_serial_panel = ttk.Frame(self.radio_card, style="Card.TFrame")
@@ -218,12 +205,12 @@ class IcomShareClient:
         ttk.Label(tuning, text="Mode", style="Muted.TLabel").grid(row=0, column=1, sticky="w")
         self.radio_mode_combo = ttk.Combobox(tuning, textvariable=self.radio_mode_choice, values=tuple(MODE_CODES), state="readonly", width=9)
         self.radio_mode_combo.grid(row=1, column=1, padx=(0, 8))
-        self.apply_radio_button = ttk.Button(tuning, text="Set frequency / mode", command=self.apply_radio_settings)
+        self.apply_radio_button = ttk.Button(tuning, text="Set", command=self.apply_radio_settings)
         self.apply_radio_button.grid(row=1, column=2, padx=(0, 8))
-        self.read_radio_button = ttk.Button(tuning, text="Read from radio", command=self.read_radio)
+        self.read_radio_button = ttk.Button(tuning, text="Read", command=self.read_radio)
         self.read_radio_button.grid(row=1, column=3, padx=(0, 8))
         ttk.Label(tuning, textvariable=self.radio_frequency_text, style="Code.TLabel").grid(row=1, column=4, padx=(8, 8))
-        self.ptt_button = ttk.Button(tuning, text="Hold to transmit", style="Transmit.TButton")
+        self.ptt_button = ttk.Button(tuning, text="TX", style="Transmit.TButton")
         self.ptt_button.grid(row=1, column=5)
         self.ptt_button.bind("<ButtonPress-1>", lambda _event: self.set_ptt(True))
         self.ptt_button.bind("<ButtonRelease-1>", lambda _event: self.set_ptt(False))
@@ -242,13 +229,11 @@ class IcomShareClient:
     def _show_room(self) -> None:
         self.welcome_view.pack_forget()
         self.room_view.pack(fill="both", expand=True)
-        self.role_label.configure(text="Administrator — transceiver owner" if self.role == "admin" else "Guest — remote operator")
+        self.role_label.configure(text="Administrator" if self.role == "admin" else "Guest")
         self.code_text.set(self.room_code)
         if self.role == "admin":
-            self.audio_description.configure(text="Your default system input sends radio audio to the guest.")
             self.audio_button.configure(text="Start radio audio")
         else:
-            self.audio_description.configure(text="Receive the transceiver owner's audio on your default system output.")
             self.audio_button.configure(text="Start audio receive")
         self._update_radio_ui()
 
@@ -341,6 +326,17 @@ class IcomShareClient:
             self.has_guest = bool(message.get("hasGuest"))
             self.peer_text.set("Participants: 2 / 2" if self.has_guest else "Waiting for guest")
             self.radio_allowed = bool(message.get("radioAllowed"))
+            self.radio_available = bool(message.get("radioAvailable"))
+            self.radio_frequency = int(message.get("radioFrequency") or 0)
+            self.radio_mode = str(message.get("radioMode") or "USB")
+            self.radio_transmitting = bool(message.get("radioTransmitting"))
+            self.radio_allowed_choice.set(self.radio_allowed)
+            self.guest_min_frequency.set(f"{int(message.get('guestMinFrequency') or 100000) / 1_000_000:.6f}")
+            self.guest_max_frequency.set(f"{int(message.get('guestMaxFrequency') or 200000000) / 1_000_000:.6f}")
+            self.allowed_guest_modes = [str(mode) for mode in message.get("guestRadioModes") or MODE_CODES]
+            for mode, variable in self.guest_mode_vars.items():
+                variable.set(mode in self.allowed_guest_modes)
+            self._update_radio_ui()
         elif message_type == "radio-command":
             if self.role == "admin":
                 self._execute_radio_command(message.get("command") or {})
@@ -382,12 +378,12 @@ class IcomShareClient:
         self.read_radio_button.state(("!disabled",) if state and is_admin else ("disabled",))
         self.ptt_button.state(("!disabled",) if state else ("disabled",))
         if self.radio_transmitting:
-            self.radio_status_text.set("TRANSMITTING — PTT active (15-second safety limit)")
-            self.ptt_button.configure(text="Transmitting")
+            self.radio_status_text.set("TRANSMITTING — 15-second safety limit")
+            self.ptt_button.configure(text="TX ON")
         elif self.radio_available:
-            authorization = "Guest control enabled" if self.radio_allowed else "Administrator only"
-            self.radio_status_text.set(f"IC-7300 connected — {self.radio_mode} — {authorization}")
-            self.ptt_button.configure(text="Hold to transmit")
+            authorization = "Guest enabled" if self.radio_allowed else "Administrator only"
+            self.radio_status_text.set(f"Connected — {self.radio_mode} — {authorization}")
+            self.ptt_button.configure(text="TX")
         elif not is_admin or not self.radio:
             self.radio_status_text.set("Radio unavailable — waiting for administrator")
         elif is_admin:
