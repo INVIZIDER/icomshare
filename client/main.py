@@ -77,7 +77,9 @@ class IcomShareClient:
         self.ptt_timer: str | None = None
         self.ptt_limit_seconds = 15
 
-        self.server_url = tk.StringVar(value=os.getenv("ICOMSHARE_URL", "ws://localhost:3000/socket"))
+        saved_server_url = self.settings.get("serverUrl")
+        default_server_url = os.getenv("ICOMSHARE_URL", "ws://localhost:3000/socket")
+        self.server_url = tk.StringVar(value=str(saved_server_url or default_server_url))
         self.join_code = tk.StringVar()
         self.status_text = tk.StringVar(value="Not connected")
         self.peer_text = tk.StringVar(value="Waiting for the other participant")
@@ -352,6 +354,13 @@ class IcomShareClient:
         self.pending_request = request
         self.status_text.set("Connecting…")
         url = self.server_url.get().strip()
+        if not url.startswith(("ws://", "wss://")):
+            self.status_text.set("Invalid server address")
+            messagebox.showerror("Invalid server address", "The server address must start with ws:// or wss://.")
+            return
+
+        self.settings["serverUrl"] = url
+        self._save_settings()
 
         self.socket = websocket.WebSocketApp(
             url,
@@ -387,8 +396,9 @@ class IcomShareClient:
                 if kind == "message":
                     self._handle_message(value)  # type: ignore[arg-type]
                 elif kind == "connection_error":
-                    self.status_text.set(f"Connection error: {value}")
-                    messagebox.showerror("Connection error", str(value))
+                    message = self._format_connection_error(value)
+                    self.status_text.set("Connection error")
+                    messagebox.showerror("Cannot connect to server", message)
                 elif kind == "closed" and self.role:
                     self.status_text.set("Disconnected")
                     if self.radio:
@@ -985,6 +995,25 @@ class IcomShareClient:
             self.socket.close()
             self.socket = None
         self.root.destroy()
+
+    def _format_connection_error(self, error: object) -> str:
+        text = str(error)
+        lower = text.lower()
+        if "111" in text or "connection refused" in lower:
+            host = self.server_url.get().strip()
+            return (
+                f"Cannot connect to the IcomShare relay at {host}.\n\n"
+                "Make sure the relay server is running on the server computer. "
+                "For a LAN connection, run `npm start` and use the server computer's IP address."
+            )
+        if "timed out" in lower or "timeout" in lower:
+            return "The relay server did not respond in time. Check the address, port, firewall, and network connection."
+        if "name or service" in lower or "nodename nor servname" in lower:
+            return "The relay server hostname could not be resolved. Check the server address."
+        return text
+
+    def _has_connection_error(self) -> bool:
+        return bool(self.status_text.get().startswith("Connection error:"))
 
 
 def main() -> None:
