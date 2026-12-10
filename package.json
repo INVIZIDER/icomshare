@@ -1,6 +1,6 @@
 {
   "name": "icomshare",
-  "version": "2.4.8",
+  "version": "2.4.9",
   "private": true,
   "type": "module",
   "description": "IcomShare Tkinter client and lossless raw PCM room relay for one admin and one guest.",

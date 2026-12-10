@@ -95,6 +95,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
+          test -f release/IcomShare.exe
+          test -f release/IcomShare-x86_64.AppImage
           gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "IcomShare $GITHUB_REF_NAME" --notes "IcomShare desktop executables"
-          gh release upload "$GITHUB_REF_NAME" release/IcomShare.exe release/IcomShare-x86_64.AppImage --repo "$GITHUB_REPOSITORY" --clobber
+          for attempt in 1 2 3; do
+            if gh release upload "$GITHUB_REF_NAME" release/IcomShare.exe release/IcomShare-x86_64.AppImage --repo "$GITHUB_REPOSITORY" --clobber; then
+              break
+            fi
+            if test "$attempt" -eq 3; then
+              echo "Release asset upload failed after 3 attempts" >&2
+              exit 1
+            fi
+            sleep 10
+          done
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'IcomShare.exe'
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'IcomShare-x86_64.AppImage'
