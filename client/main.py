@@ -251,11 +251,11 @@ class IcomShareClient:
         self.radio_mode_combo = ttk.Combobox(tuning, textvariable=self.radio_mode_choice, values=tuple(MODE_CODES), state="readonly", width=9)
         self.radio_mode_combo.grid(row=1, column=1, padx=(0, 8))
         ttk.Label(tuning, textvariable=self.radio_frequency_text, style="Code.TLabel").grid(row=1, column=2, padx=(8, 8))
-        self.ptt_button = ttk.Button(tuning, text="TX", style="Transmit.TButton")
-        self.ptt_button.grid(row=1, column=3)
-        self.ptt_button.bind("<ButtonPress-1>", lambda _event: self.set_ptt(True))
-        self.ptt_button.bind("<ButtonRelease-1>", lambda _event: self.set_ptt(False))
-        ttk.Label(tuning, textvariable=self.tx_source_text, style="Muted.TLabel").grid(row=1, column=4, padx=(8, 0))
+        self.frequency_apply_button = ttk.Button(tuning, text="Apply frequency", command=self.apply_frequency)
+        self.frequency_apply_button.grid(row=1, column=3, padx=(0, 8))
+        self.ptt_button = ttk.Button(tuning, text="TX", style="Transmit.TButton", command=self.toggle_ptt)
+        self.ptt_button.grid(row=1, column=4)
+        ttk.Label(tuning, textvariable=self.tx_source_text, style="Muted.TLabel").grid(row=1, column=5, padx=(8, 0))
         self.frequency_entry.bind("<Return>", lambda _event: self.apply_frequency())
         self.frequency_entry.bind("<MouseWheel>", self._frequency_wheel)
         self.frequency_entry.bind("<Button-4>", self._frequency_wheel)
@@ -335,6 +335,8 @@ class IcomShareClient:
             self.audio_output_label.set("Client output (RX → OUT)")
         self.audio_button.configure(text="Start two-way audio")
         self._update_radio_ui()
+        self._load_audio_preferences()
+        self.root.after(100, self._auto_start_audio)
 
     def _refresh_serial_ports(self) -> None:
         self.serial_ports = {
@@ -541,6 +543,9 @@ class IcomShareClient:
             self.radio_mode = str(message.get("radioMode") or "USB")
             self.radio_transmitting = bool(message.get("radioTransmitting"))
             self.radio_transmitter = str(message.get("radioTransmitter") or "")
+            if not self.radio_transmitting and self.ptt_timer is not None:
+                self.root.after_cancel(self.ptt_timer)
+                self.ptt_timer = None
             self.ptt_limit_seconds = int(message.get("pttLimitSeconds") or 0)
             self.ptt_unlimited.set(self.ptt_limit_seconds == 0)
             self.ptt_limit_text.set(str(self.ptt_limit_seconds or 15))
@@ -589,6 +594,7 @@ class IcomShareClient:
 
         state = self._can_control_radio()
         self.frequency_entry.state(("!disabled",) if state else ("disabled",))
+        self.frequency_apply_button.state(("!disabled",) if state else ("disabled",))
         for button, hz in self.band_buttons:
             allowed = state and (is_admin or self._guest_frequency_allowed(hz))
             button.state(("!disabled",) if allowed else ("disabled",))
@@ -689,6 +695,8 @@ class IcomShareClient:
         self.apply_mode()
 
     def apply_frequency(self) -> None:
+        if not self._can_control_radio():
+            return
         try:
             hz = round(float(self.frequency_text.get()) * 1_000_000)
             if not 100_000 <= hz <= 200_000_000:
@@ -746,9 +754,14 @@ class IcomShareClient:
         self._send_json({"type": "set-tx-policy", "seconds": seconds})
 
     def emergency_ptt_off(self) -> None:
-        self._send_json({"type": "radio-command", "command": {"action": "ptt", "active": False}})
+        self.set_ptt(False)
+
+    def toggle_ptt(self) -> None:
+        self.set_ptt(not self.radio_transmitting)
 
     def set_ptt(self, active: bool) -> None:
+        if not self._can_control_radio():
+            return
         if active and self.ptt_timer is None and self.ptt_limit_seconds > 0:
             self.ptt_timer = self.root.after(self.ptt_limit_seconds * 1000, self._ptt_timeout)
         elif not active and self.ptt_timer is not None:
