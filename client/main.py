@@ -75,13 +75,11 @@ class IcomShareClient:
         self.audio_output_devices: dict[str, int | None] = {"System default": None}
 
         self.radio: IC7300 | None = None
-        self.radio_allowed = False
         self.radio_available = False
         self.radio_frequency = 0
         self.radio_mode = "USB"
         self.radio_transmitting = False
         self.radio_transmitter = ""
-        self.allowed_guest_modes = list(MODE_CODES)
         self.ptt_timer: str | None = None
         self.ptt_limit_seconds = 15
 
@@ -97,24 +95,8 @@ class IcomShareClient:
         self.serial_baud = tk.StringVar(value="115200")
         self.frequency_text = tk.StringVar(value="14.074000")
         self.radio_mode_choice = tk.StringVar(value="USB")
-        self.radio_allowed_choice = tk.BooleanVar(value=False)
         self.radio_status_text = tk.StringVar(value="IC-7300 is not connected")
         self.radio_frequency_text = tk.StringVar(value="---.------ MHz")
-        self.guest_min_frequency = tk.StringVar(value="0.100000")
-        self.guest_max_frequency = tk.StringVar(value="200.000000")
-        self.guest_mode_vars = {mode: tk.BooleanVar(value=True) for mode in MODE_CODES}
-        self.guest_policy_text = tk.StringVar(value="Guest limits: 0.100000–200.000000 MHz; all modes")
-        self.audio_input_device = tk.StringVar(value="System default")
-        self.audio_output_device = tk.StringVar(value="System default")
-        self.audio_input_label = tk.StringVar(value="Audio input (IN)")
-        self.audio_output_label = tk.StringVar(value="Audio output (OUT)")
-        self.input_volume = tk.DoubleVar(value=1.0)
-        self.output_volume = tk.DoubleVar(value=1.0)
-        self.input_meter_text = tk.StringVar(value="Input: no signal")
-        self.output_meter_text = tk.StringVar(value="Output: no signal")
-        self.ptt_limit_text = tk.StringVar(value="15")
-        self.ptt_unlimited = tk.BooleanVar(value=False)
-        self.tx_source_text = tk.StringVar(value="TX: OFF")
 
         self._configure_style()
         self._build_ui()
@@ -219,28 +201,6 @@ class IcomShareClient:
         self.radio_connect_button.grid(row=1, column=2, padx=(0, 8))
         ttk.Button(self.admin_serial_panel, text="Refresh ports", command=self._refresh_serial_ports).grid(row=1, column=3)
         self.admin_serial_panel.columnconfigure(0, weight=1)
-
-        self.permission_control = ttk.Checkbutton(
-            self.admin_serial_panel,
-            text="Allow the guest to tune and transmit",
-            variable=self.radio_allowed_choice,
-            command=self.set_radio_permission,
-        )
-        self.permission_control.grid(row=2, column=0, columnspan=4, sticky="w", pady=(8, 0))
-
-        self.policy_panel = ttk.Frame(self.radio_card, style="Card.TFrame")
-        self.policy_panel.pack(fill="x", pady=(8, 10))
-        ttk.Label(self.policy_panel, text="Guest frequency range (MHz)", style="Muted.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
-        ttk.Entry(self.policy_panel, textvariable=self.guest_min_frequency, style="Dark.TEntry", width=13).grid(row=1, column=0, padx=(0, 6))
-        ttk.Entry(self.policy_panel, textvariable=self.guest_max_frequency, style="Dark.TEntry", width=13).grid(row=1, column=1, padx=(0, 10))
-        ttk.Label(self.policy_panel, text="Allowed guest modes", style="Muted.TLabel").grid(row=0, column=2, sticky="w")
-        mode_frame = ttk.Frame(self.policy_panel, style="Card.TFrame")
-        mode_frame.grid(row=1, column=2, padx=(0, 10))
-        for mode, variable in self.guest_mode_vars.items():
-            ttk.Checkbutton(mode_frame, text=mode, variable=variable).pack(side="left", padx=(0, 5))
-        ttk.Button(self.policy_panel, text="Apply limits", command=self.set_radio_policy).grid(row=1, column=3)
-        self.policy_panel.columnconfigure(2, weight=1)
-        ttk.Label(self.radio_card, textvariable=self.guest_policy_text, style="Muted.TLabel").pack(anchor="w", pady=(0, 10))
 
         tuning = ttk.Frame(self.radio_card, style="Card.TFrame")
         tuning.pack(fill="x")
@@ -537,7 +497,6 @@ class IcomShareClient:
         elif message_type == "room-state":
             self.has_guest = bool(message.get("hasGuest"))
             self.peer_text.set("Participants: 2 / 2" if self.has_guest else "Waiting for guest")
-            self.radio_allowed = bool(message.get("radioAllowed"))
             self.radio_available = bool(message.get("radioAvailable"))
             self.radio_frequency = int(message.get("radioFrequency") or 0)
             self.radio_mode = str(message.get("radioMode") or "USB")
@@ -549,12 +508,6 @@ class IcomShareClient:
             self.ptt_limit_seconds = int(message.get("pttLimitSeconds") or 0)
             self.ptt_unlimited.set(self.ptt_limit_seconds == 0)
             self.ptt_limit_text.set(str(self.ptt_limit_seconds or 15))
-            self.radio_allowed_choice.set(self.radio_allowed)
-            self.guest_min_frequency.set(f"{int(message.get('guestMinFrequency') or 100000) / 1_000_000:.6f}")
-            self.guest_max_frequency.set(f"{int(message.get('guestMaxFrequency') or 200000000) / 1_000_000:.6f}")
-            self.allowed_guest_modes = [str(mode) for mode in message.get("guestRadioModes") or MODE_CODES]
-            for mode, variable in self.guest_mode_vars.items():
-                variable.set(mode in self.allowed_guest_modes)
             self._update_radio_ui()
         elif message_type == "radio-command":
             if self.role == "admin":
@@ -566,24 +519,15 @@ class IcomShareClient:
             messagebox.showerror("IcomShare", str(message.get("message", "Unknown server error.")))
 
     def _can_control_radio(self) -> bool:
-        return self.radio_available and (self.role == "admin" or self.radio_allowed)
+        return self.radio_available
 
     def _update_radio_ui(self) -> None:
         is_admin = self.role == "admin"
         if is_admin:
             self.admin_serial_panel.pack(fill="x", pady=(0, 10))
-            self.policy_panel.pack(fill="x", pady=(8, 10))
-            self.admin_tx_panel.pack(fill="x", pady=(6, 0))
         else:
             self.admin_serial_panel.pack_forget()
-            self.policy_panel.pack_forget()
-            self.admin_tx_panel.pack_forget()
 
-        self.radio_allowed_choice.set(self.radio_allowed)
-        self.guest_policy_text.set(
-            f"Guest limits: {self.guest_min_frequency.get()}–{self.guest_max_frequency.get()} MHz; "
-            f"modes {', '.join(self.allowed_guest_modes)}"
-        )
         if self.radio_frequency:
             self.radio_frequency_text.set(f"{self.radio_frequency / 1_000_000:.6f} MHz")
             if self.root.focus_get() != self.frequency_entry:
@@ -595,11 +539,9 @@ class IcomShareClient:
         state = self._can_control_radio()
         self.frequency_entry.state(("!disabled",) if state else ("disabled",))
         self.frequency_apply_button.state(("!disabled",) if state else ("disabled",))
-        for button, hz in self.band_buttons:
-            allowed = state and (is_admin or self._guest_frequency_allowed(hz))
-            button.state(("!disabled",) if allowed else ("disabled",))
-        guest_modes = tuple(self.allowed_guest_modes)
-        self.radio_mode_combo.configure(values=tuple(MODE_CODES) if is_admin else guest_modes, state="readonly" if state else "disabled")
+        for button, _hz in self.band_buttons:
+            button.state(("!disabled",) if state else ("disabled",))
+        self.radio_mode_combo.configure(values=tuple(MODE_CODES), state="readonly" if state else "disabled")
         self.ptt_button.state(("!disabled",) if state else ("disabled",))
         if self.radio_transmitting:
             limit = "unlimited" if self.ptt_limit_seconds == 0 else f"limit {self.ptt_limit_seconds} sec"
@@ -611,8 +553,7 @@ class IcomShareClient:
                 self.ptt_button.configure(style="Transmit.TButton", text="Take TX")
             self.tx_source_text.set(f"TX: {source.upper()}")
         elif self.radio_available:
-            authorization = "Guest allowed" if self.radio_allowed else "Administrator only"
-            self.radio_status_text.set(f"Connected — {self.radio_mode} — {authorization}")
+            self.radio_status_text.set(f"Connected — {self.radio_mode}")
             self.ptt_button.configure(text="TX")
             self.ptt_button.configure(style="Transmit.TButton")
             self.tx_source_text.set("TX: OFF")
@@ -673,25 +614,6 @@ class IcomShareClient:
 
         threading.Thread(target=read, daemon=True).start()
 
-    def set_radio_permission(self) -> None:
-        self._send_json({"type": "set-radio-allowed", "allowed": self.radio_allowed_choice.get()})
-
-    def set_radio_policy(self) -> None:
-        try:
-            min_hz = round(float(self.guest_min_frequency.get()) * 1_000_000)
-            max_hz = round(float(self.guest_max_frequency.get()) * 1_000_000)
-        except ValueError:
-            messagebox.showerror("Invalid limits", "Enter valid minimum and maximum frequencies in MHz.")
-            return
-        modes = [mode for mode, variable in self.guest_mode_vars.items() if variable.get()]
-        if min_hz < 100_000 or max_hz > 200_000_000 or min_hz > max_hz:
-            messagebox.showerror("Invalid limits", "The range must be ordered within 0.100000–200.000000 MHz.")
-            return
-        if not modes:
-            messagebox.showerror("Invalid modes", "Select at least one modulation mode for the guest.")
-            return
-        self._send_json({"type": "set-radio-policy", "policy": {"minHz": min_hz, "maxHz": max_hz, "modes": modes}})
-
     def apply_radio_settings(self) -> None:
         self.apply_frequency()
         self.apply_mode()
@@ -706,21 +628,10 @@ class IcomShareClient:
         except ValueError:
             messagebox.showerror("Invalid frequency", "Enter a frequency from 0.100000 to 200.000000 MHz.")
             return
-        selected_mode = self.radio_mode_choice.get()
-        if self.role == "guest":
-            min_hz = round(float(self.guest_min_frequency.get()) * 1_000_000)
-            max_hz = round(float(self.guest_max_frequency.get()) * 1_000_000)
-            if hz < min_hz or hz > max_hz:
-                messagebox.showerror("Frequency not allowed", f"Allowed guest range: {self.guest_min_frequency.get()}–{self.guest_max_frequency.get()} MHz.")
-                return
         self._send_json({"type": "radio-command", "command": {"action": "set-frequency", "hz": hz}})
 
     def apply_mode(self) -> None:
         selected_mode = self.radio_mode_choice.get()
-        if self.role == "guest":
-            if selected_mode not in self.allowed_guest_modes:
-                messagebox.showerror("Mode not allowed", "The administrator has not allowed this modulation mode.")
-                return
         self._send_json({"type": "radio-command", "command": {"action": "set-mode", "mode": selected_mode}})
 
     def set_band(self, mhz: float) -> None:

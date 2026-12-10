@@ -91,23 +91,6 @@ wss.on('connection', (socket) => {
         return;
       }
 
-      if (message.type === 'set-radio-allowed') {
-        const session = sessions.get(socket);
-        if (!session) throw new RoomError('Join a room before granting radio control.', 'NO_ROOM');
-        rooms.setRadioAllowed(session.room, socket, message.allowed);
-        if (!message.allowed) forcePttOff(session.room);
-        sendState(session.room);
-        return;
-      }
-
-      if (message.type === 'set-radio-policy') {
-        const session = sessions.get(socket);
-        if (!session) throw new RoomError('Join a room before setting limits.', 'NO_ROOM');
-        rooms.setRadioPolicy(session.room, socket, message.policy || {});
-        sendState(session.room);
-        return;
-      }
-
       if (message.type === 'set-tx-policy') {
         const session = sessions.get(socket);
         if (!session) throw new RoomError('Join a room before configuring TX.', 'NO_ROOM');

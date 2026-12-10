@@ -41,61 +41,23 @@ test('leaving as admin closes the room while guest leaving keeps it available', 
   assert.equal(store.rooms.size, 0);
 });
 
-test('only explicitly authorized guests can use radio controls', () => {
-  const store = new RoomStore();
-  const admin = {};
-  const guest = {};
-  const room = store.createRoom(admin);
-  store.joinRoom(room.code, guest);
+test('guest radio control is always available', () => {
+const store = new RoomStore();
+const admin = {};
+const guest = {};
+const room = store.createRoom(admin);
+store.joinRoom(room.code, guest);
 
-  assert.throws(
-    () => store.acceptRadioCommand(room, guest, { action: 'ptt', active: true }),
-    (error) => error.code === 'RADIO_FORBIDDEN',
-  );
-  store.setRadioAllowed(room, admin, true);
-  assert.deepEqual(
-    store.acceptRadioCommand(room, guest, { action: 'set-frequency', hz: 14074000 }),
-    { action: 'set-frequency', hz: 14074000, mode: undefined, active: undefined },
-  );
-  assert.throws(
-    () => store.acceptRadioCommand(room, guest, { action: 'set-mode', mode: 'RAW' }),
-    (error) => error.code === 'INVALID_RADIO_COMMAND',
-  );
-  assert.throws(
-    () => store.setRadioAllowed(room, guest, true),
-    (error) => error.code === 'FORBIDDEN',
-  );
-});
-
-test('administrator radio policy restricts only the guest', () => {
-  const store = new RoomStore();
-  const admin = {};
-  const guest = {};
-  const room = store.createRoom(admin);
-  store.joinRoom(room.code, guest);
-  store.setRadioAllowed(room, admin, true);
-  store.setRadioPolicy(room, admin, {
-    minHz: 14000000,
-    maxHz: 14350000,
-    modes: ['USB', 'LSB'],
-  });
-
-  assert.throws(
-    () => store.acceptRadioCommand(room, guest, { action: 'set-frequency', hz: 7074000 }),
-    (error) => error.code === 'RADIO_FORBIDDEN',
-  );
-  assert.throws(
-    () => store.acceptRadioCommand(room, guest, { action: 'set-mode', mode: 'FM' }),
-    (error) => error.code === 'RADIO_FORBIDDEN',
-  );
-  assert.equal(
-    store.acceptRadioCommand(room, guest, { action: 'set-mode', mode: 'USB' }).mode,
-    'USB',
-  );
-  assert.equal(
-    store.acceptRadioCommand(room, admin, { action: 'set-frequency', hz: 7074000 }).hz,
-    7074000,
-  );
+store.acceptRadioCommand(room, guest, { action: 'ptt', active: true });
+assert.equal(store.state(room).radioTransmitter, 'guest');
+assert.equal(
+store.acceptRadioCommand(room, guest, { action: 'set-frequency', hz: 14074000 }).hz,
+14074000,
+);
+assert.equal(
+store.acceptRadioCommand(room, guest, { action: 'set-mode', mode: 'FM' }).mode,
+'FM',
+);
 });
 
 test('administrator TX policy and transmitter state are synchronized', () => {
@@ -104,7 +66,6 @@ test('administrator TX policy and transmitter state are synchronized', () => {
   const guest = {};
   const room = store.createRoom(admin);
   store.joinRoom(room.code, guest);
-  store.setRadioAllowed(room, admin, true);
 
   store.setTxPolicy(room, admin, 30);
   assert.equal(store.state(room).pttLimitSeconds, 30);
@@ -126,7 +87,6 @@ test('PTT toggles belong to the participant pressing TX', () => {
   const guest = {};
   const room = store.createRoom(admin);
   store.joinRoom(room.code, guest);
-  store.setRadioAllowed(room, admin, true);
 
   store.acceptRadioCommand(room, admin, { action: 'ptt', active: true });
   assert.throws(
@@ -136,6 +96,34 @@ test('PTT toggles belong to the participant pressing TX', () => {
 
   store.acceptRadioCommand(room, guest, { action: 'ptt', active: true });
   assert.equal(store.state(room).radioTransmitter, 'guest');
+  store.acceptRadioCommand(room, guest, { action: 'ptt', active: false });
+  assert.equal(store.state(room).radioTransmitting, false);
+});
+
+test('both participants can tune the full supported CAT range', () => {
+  const store = new RoomStore();
+  const admin = {};
+  const guest = {};
+  const room = store.createRoom(admin);
+  store.joinRoom(room.code, guest);
+
+  assert.equal(store.acceptRadioCommand(room, guest, { action: 'set-frequency', hz: 100000 }).hz, 100000);
+  assert.equal(store.acceptRadioCommand(room, guest, { action: 'set-frequency', hz: 200000000 }).hz, 200000000);
+  assert.equal(store.acceptRadioCommand(room, admin, { action: 'set-frequency', hz: 7074000 }).hz, 7074000);
+});
+
+test('legacy guest entry can transmit immediately', () => {
+  const store = new RoomStore();
+  const admin = {};
+  const guest = {};
+  const room = store.createRoom(admin);
+  store.joinRoom(room.code, guest);
+
+  assert.doesNotThrow(
+    () => store.acceptRadioCommand(room, guest, { action: 'ptt', active: true }),
+  );
+  assert.equal(store.state(room).radioTransmitter, 'guest');
+  assert.equal(store.state(room).radioTransmitting, true);
   store.acceptRadioCommand(room, guest, { action: 'ptt', active: false });
   assert.equal(store.state(room).radioTransmitting, false);
 });

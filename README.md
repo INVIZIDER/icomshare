@@ -12,7 +12,7 @@ IcomShare is a Tkinter desktop application for private rooms with one administra
 - Clear, neutral gray Tkinter desktop interface.
 - IC-7300 USB CI-V CAT control for frequency, mode, and click-to-toggle TX.
 - Guest control starts only after explicit administrator authorization.
-- Administrator defines guest frequency range and allowed modulation modes.
+- Both administrator and guest can tune, select any supported mode, use Band shortcuts, and transmit whenever the CAT port is connected.
 - Administrator controls the PTT watchdog (1–600 seconds or unlimited), with visible TX source and emergency stop.
 - CAT frequency and mode are polled automatically; the Apply frequency button, Enter, mode selection, mouse wheel, and band shortcuts apply changes.
 
@@ -95,10 +95,10 @@ For production, forward only TCP 443 to an HTTPS reverse proxy, keep port 3000 b
 1. Connect the IC-7300 USB cable to the administrator computer.
 2. In IcomShare, create a room and select the IC-7300 USB CAT serial port. Do not select the USB audio device as the CAT port.
 3. Choose the baud rate configured under the radio's SET > Connectors > CI-V settings. The application currently uses CI-V address `94h`.
-4. Connect the CAT port, verify the displayed frequency, then enable **Allow the connected guest to tune and transmit** if appropriate.
+4. Connect the CAT port and verify the displayed frequency. Both participants can then use frequency, mode, Band, and TX controls.
 5. Use **TX** as a click-to-toggle control while monitoring the radio and its audio path. One click starts TX and a second click stops it; the administrator-configured watchdog provides a secondary stop. The same administrator can trigger emergency PTT off at any time.
 
-Before enabling guest control, the administrator can set an allowed frequency range and select the modulation modes the guest may use. These limits are enforced both in the guest interface and again by the relay server. Administrator commands are not restricted by the guest policy.
+Guests are not restricted by a separate permission checkbox, frequency range, or mode policy. Both participants can use the complete CAT-supported range and all supported modes.
 
 The CAT implementation supports frequency, USB/LSB/AM/CW/RTTY/FM mode, and PTT. It intentionally does not expose unrestricted memory writes or arbitrary CI-V commands. The operator remains responsible for transmit permissions, licensed bands, antenna, power, local regulations, and station identification. Do not enable guest transmit control on an unattended station.
 
