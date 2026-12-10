@@ -18,10 +18,15 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
+          npm ci
       - name: Build IcomShare.exe
         run: pyinstaller --clean --noconfirm icomshare.spec
       - name: Verify executable
@@ -42,6 +47,10 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
@@ -49,6 +58,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt pyinstaller
+          npm ci
       - name: Build IcomShare AppImage
         run: packaging/build-appimage.sh
         env:

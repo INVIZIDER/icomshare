@@ -8,7 +8,12 @@ analysis = Analysis(
     ["icomshare.py"],
     pathex=["."],
     binaries=[],
-    datas=[],
+    datas=[
+        ("server", "server"),
+        ("package.json", "."),
+        ("package-lock.json", "."),
+        ("node_modules", "node_modules"),
+    ],
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},

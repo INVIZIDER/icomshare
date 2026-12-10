@@ -35,13 +35,15 @@ npm install
 
 ## Run
 
-Start the relay server in one terminal:
+The desktop client starts `npm start` automatically when an administrator creates a room with `ws://localhost:3000/socket` and the port is closed. It waits up to 10 seconds for the relay, shows a clear error if Node.js or the relay cannot start, and stops the relay when the application exits.
+
+To run the relay manually instead, start it in one terminal:
 
 ```bash
 npm start
 ```
 
-Start the desktop client in another terminal:
+Then start the desktop client in another terminal:
 
 ```bash
 . .venv/bin/activate
