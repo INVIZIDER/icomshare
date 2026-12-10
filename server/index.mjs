@@ -59,15 +59,9 @@ function schedulePttLimit(room) {
 function relayAudio(socket, data) {
   const session = sessions.get(socket);
   if (!session) return;
-  const room = sessions.get(socket)?.room;
-  if (!room || data.length < 10) return;
-
-  const sourceIsAdmin = session.role === 'admin';
-  const maySend = sourceIsAdmin
-    ? room.mode === 'guest-listens'
-    : room.mode === 'admin-listens';
-  const target = sourceIsAdmin ? room.guest : room.admin;
-  if (maySend && target?.readyState === WebSocket.OPEN) target.send(data);
+  const room = session.room;
+  if (!room || data.length < 10 || session.role !== 'admin') return;
+  if (room.guest?.readyState === WebSocket.OPEN) room.guest.send(data);
 }
 
 wss.on('connection', (socket) => {
@@ -91,14 +85,6 @@ wss.on('connection', (socket) => {
         sessions.set(socket, { room, role: 'guest' });
         send(socket, { type: 'joined', role: 'guest', code: room.code });
         sendState(room);
-        return;
-      }
-
-      if (message.type === 'set-mode') {
-        const session = sessions.get(socket);
-        if (!session) throw new RoomError('Join a room before changing the mode.', 'NO_ROOM');
-        rooms.setMode(session.room, socket, message.mode);
-        sendState(session.room);
         return;
       }
 

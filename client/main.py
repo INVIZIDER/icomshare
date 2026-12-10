@@ -17,15 +17,14 @@ from client.ic7300 import IC7300, MODE_CODES
 
 SAMPLE_RATE = 48_000
 BLOCK_SIZE = 960  # 20 ms of mono PCM16
-MODES = ("guest-listens", "admin-listens", "off")
 
 
 class IcomShareClient:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title("IcomShare")
-        self.root.geometry("1040x900")
-        self.root.minsize(860, 760)
+        self.root.geometry("980x780")
+        self.root.minsize(820, 680)
 
         self.events: queue.Queue[tuple[str, object]] = queue.Queue()
         self.socket: websocket.WebSocketApp | None = None
@@ -34,7 +33,6 @@ class IcomShareClient:
         self.pending_request: dict[str, str] | None = None
         self.role: str | None = None
         self.room_code = ""
-        self.room_mode = "off"
         self.has_guest = False
         self.input_stream: sd.RawInputStream | None = None
         self.output_stream: sd.RawOutputStream | None = None
@@ -54,26 +52,9 @@ class IcomShareClient:
 
         self.server_url = tk.StringVar(value=os.getenv("ICOMSHARE_URL", "ws://localhost:3000/socket"))
         self.join_code = tk.StringVar()
-        self.input_device = tk.StringVar()
-        self.output_device = tk.StringVar()
-        self.input_volume = tk.DoubleVar(value=100.0)
-        self.output_volume = tk.DoubleVar(value=80.0)
         self.status_text = tk.StringVar(value="Not connected")
         self.peer_text = tk.StringVar(value="Waiting for another participant")
-        self.mode_status = tk.StringVar(value="Transmission is off")
         self.code_text = tk.StringVar(value="------")
-        self.meter_value = tk.DoubleVar(value=0.0)
-        self.level_text = tk.StringVar(value="Silent")
-        self.input_volume_text = tk.StringVar(value="100%")
-        self.output_volume_text = tk.StringVar(value="80%")
-        self.input_volume_value = 1.0
-        self.output_volume_value = 0.8
-        self.latest_level = 0.0
-        self.input_volume.trace_add("write", self._sync_volumes)
-        self.output_volume.trace_add("write", self._sync_volumes)
-
-        self.input_devices: dict[str, int] = {}
-        self.output_devices: dict[str, int] = {}
         self.serial_ports: dict[str, str] = {}
         self.serial_port = tk.StringVar()
         self.serial_baud = tk.StringVar(value="115200")
@@ -89,41 +70,38 @@ class IcomShareClient:
 
         self._configure_style()
         self._build_ui()
-        self._refresh_devices()
         self._refresh_serial_ports()
         self._show_welcome()
         self.root.after(30, self._drain_events)
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
     def _configure_style(self) -> None:
-        self.root.configure(bg="#080b12")
+        self.root.configure(bg="#2f3237")
         style = ttk.Style(self.root)
         style.theme_use("clam")
-        style.configure("TFrame", background="#080b12")
-        style.configure("Card.TFrame", background="#121722", relief="flat")
-        style.configure("TLabel", background="#080b12", foreground="#f5f7fa", font=("Arial", 11))
-        style.configure("Card.TLabel", background="#121722", foreground="#f5f7fa", font=("Arial", 11))
-        style.configure("Muted.TLabel", background="#121722", foreground="#8f99aa", font=("Arial", 10))
-        style.configure("Title.TLabel", background="#080b12", foreground="#f5f7fa", font=("Arial", 28, "bold"))
-        style.configure("Accent.TLabel", background="#080b12", foreground="#84f4bb", font=("Arial", 10, "bold"))
-        style.configure("Code.TLabel", background="#121722", foreground="#84f4bb", font=("Consolas", 20, "bold"))
-        style.configure("TButton", background="#263143", foreground="#f5f7fa", borderwidth=0, padding=(14, 10), font=("Arial", 10, "bold"))
-        style.map("TButton", background=[("active", "#34415a")])
-        style.configure("Primary.TButton", background="#84f4bb", foreground="#07120c")
-        style.map("Primary.TButton", background=[("active", "#9ff7cc")])
-        style.configure("Transmit.TButton", background="#d95260", foreground="#ffffff")
-        style.map("Transmit.TButton", background=[("active", "#f06a78")])
-        style.configure("Mode.TRadiobutton", background="#121722", foreground="#f5f7fa", font=("Arial", 10, "bold"), padding=14)
-        style.map("Mode.TRadiobutton", background=[("selected", "#1a2b24")])
-        style.configure("Dark.TEntry", fieldbackground="#0b1018", foreground="#f5f7fa", insertcolor="#f5f7fa", borderwidth=1, relief="flat")
-        style.configure("TCombobox", fieldbackground="#0b1018", foreground="#f5f7fa", background="#263143", arrowsize=16)
-        style.configure("Horizontal.TProgressbar", troughcolor="#242b37", background="#84f4bb", thickness=8)
+        style.configure("TFrame", background="#2f3237")
+        style.configure("Card.TFrame", background="#e5e7e9", relief="flat")
+        style.configure("TLabel", background="#2f3237", foreground="#f3f4f5", font=("Arial", 11))
+        style.configure("Card.TLabel", background="#e5e7e9", foreground="#202327", font=("Arial", 11))
+        style.configure("Muted.TLabel", background="#e5e7e9", foreground="#5f656d", font=("Arial", 10))
+        style.configure("Title.TLabel", background="#2f3237", foreground="#ffffff", font=("Arial", 26, "bold"))
+        style.configure("Accent.TLabel", background="#2f3237", foreground="#d8dde2", font=("Arial", 10, "bold"))
+        style.configure("Code.TLabel", background="#e5e7e9", foreground="#25292d", font=("Consolas", 20, "bold"))
+        style.configure("TButton", background="#50565d", foreground="#ffffff", borderwidth=0, padding=(14, 9), font=("Arial", 10, "bold"))
+        style.map("TButton", background=[("active", "#666d75"), ("disabled", "#a9adb1")])
+        style.configure("Primary.TButton", background="#68717a", foreground="#ffffff")
+        style.map("Primary.TButton", background=[("active", "#7b858f")])
+        style.configure("Transmit.TButton", background="#a94a4a", foreground="#ffffff")
+        style.map("Transmit.TButton", background=[("active", "#c45b5b")])
+        style.configure("Dark.TEntry", fieldbackground="#ffffff", foreground="#202327", insertcolor="#202327", borderwidth=1, relief="solid")
+        style.configure("TCombobox", fieldbackground="#ffffff", foreground="#202327", background="#c8ccd0", arrowsize=16)
+        style.configure("TCheckbutton", background="#e5e7e9", foreground="#202327")
 
     def _build_ui(self) -> None:
         header = ttk.Frame(self.root, padding=(28, 18))
         header.pack(fill="x")
         ttk.Label(header, text="ICOMSHARE", style="Accent.TLabel").pack(side="left")
-        ttk.Label(header, text="PCM16 / 48 kHz / mono", style="TLabel").pack(side="right")
+        ttk.Label(header, text="IC-7300 remote station", style="TLabel").pack(side="right")
 
         self.content = ttk.Frame(self.root, padding=(34, 20))
         self.content.pack(fill="both", expand=True)
@@ -136,14 +114,13 @@ class IcomShareClient:
         return ttk.Frame(parent, style="Card.TFrame", padding=24, **kwargs)
 
     def _build_welcome(self) -> None:
-        ttk.Label(self.welcome_view, text="Create a private, lossless audio room", style="Accent.TLabel").pack(anchor="w", pady=(12, 8))
-        ttk.Label(self.welcome_view, text="Sound without compression.", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(self.welcome_view, text="You control the direction.", style="Title.TLabel").pack(anchor="w")
+        ttk.Label(self.welcome_view, text="Remote IC-7300 control", style="Accent.TLabel").pack(anchor="w", pady=(12, 8))
+        ttk.Label(self.welcome_view, text="One transceiver. One trusted guest.", style="Title.TLabel").pack(anchor="w")
         ttk.Label(
             self.welcome_view,
-            text="Raw PCM16 audio over WebSocket, with no noise suppression, echo cancellation, or automatic gain.",
+            text="The administrator owns the radio and controls guest frequency, modulation, and transmit permissions.",
             style="TLabel",
-            wraplength=900,
+            wraplength=820,
         ).pack(anchor="w", pady=(16, 30))
 
         cards = ttk.Frame(self.welcome_view)
@@ -187,48 +164,11 @@ class IcomShareClient:
         ttk.Label(connection_grid, textvariable=self.status_text, style="Card.TLabel").pack(side="left")
         ttk.Label(connection_grid, textvariable=self.peer_text, style="Muted.TLabel").pack(side="right")
 
-        self.mode_card = self._card(self.room_view)
-        self.mode_card.pack(fill="x", pady=(0, 14))
-        ttk.Label(self.mode_card, text="Audio direction (administrator only)", style="Card.TLabel", font=("Arial", 14, "bold")).pack(anchor="w")
-        self.mode_var = tk.StringVar(value="off")
-        modes = ttk.Frame(self.mode_card, style="Card.TFrame")
-        modes.pack(fill="x", pady=(14, 0))
-        for label, value in (
-            ("Guest listens to me", "guest-listens"),
-            ("I listen to guest", "admin-listens"),
-            ("Transmission off", "off"),
-        ):
-            ttk.Radiobutton(modes, text=label, value=value, variable=self.mode_var, style="Mode.TRadiobutton", command=self.set_mode).pack(side="left", expand=True, fill="x", padx=5)
-
-        self.guest_card = self._card(self.room_view)
-        ttk.Label(self.guest_card, textvariable=self.mode_status, style="Card.TLabel", font=("Arial", 14, "bold")).pack(anchor="w")
-        ttk.Label(self.guest_card, text="The administrator controls the audio direction.", style="Muted.TLabel").pack(anchor="w", pady=(7, 0))
-
-        audio = ttk.Frame(self.room_view)
-        audio.pack(fill="both", expand=True, pady=(0, 14))
-        audio.columnconfigure((0, 1), weight=1)
-
-        input_card = self._card(audio)
-        input_card.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
-        ttk.Label(input_card, text="Audio input", style="Card.TLabel", font=("Arial", 14, "bold")).pack(anchor="w")
-        ttk.Label(input_card, text="Microphone or audio interface", style="Muted.TLabel").pack(anchor="w", pady=(16, 6))
-        self.input_combo = ttk.Combobox(input_card, textvariable=self.input_device, state="readonly")
-        self.input_combo.pack(fill="x")
-        ttk.Label(input_card, text="Transmission volume", style="Muted.TLabel").pack(anchor="w", pady=(18, 4))
-        ttk.Scale(input_card, from_=0, to=200, variable=self.input_volume).pack(fill="x")
-        ttk.Label(input_card, textvariable=self.input_volume_text, style="Card.TLabel").pack(anchor="e")
-
-        output_card = self._card(audio)
-        output_card.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
-        ttk.Label(output_card, text="Audio output", style="Card.TLabel", font=("Arial", 14, "bold")).pack(anchor="w")
-        ttk.Label(output_card, text="Speakers, headphones, or audio interface", style="Muted.TLabel").pack(anchor="w", pady=(16, 6))
-        self.output_combo = ttk.Combobox(output_card, textvariable=self.output_device, state="readonly")
-        self.output_combo.pack(fill="x")
-        ttk.Label(output_card, text="Listening volume", style="Muted.TLabel").pack(anchor="w", pady=(18, 4))
-        ttk.Scale(output_card, from_=0, to=200, variable=self.output_volume).pack(fill="x")
-        ttk.Label(output_card, textvariable=self.output_volume_text, style="Card.TLabel").pack(anchor="e")
-        ttk.Progressbar(output_card, variable=self.meter_value, maximum=100).pack(fill="x", pady=(18, 5))
-        ttk.Label(output_card, textvariable=self.level_text, style="Muted.TLabel").pack(anchor="w")
+        self.audio_info = self._card(self.room_view)
+        self.audio_info.pack(fill="x", pady=(0, 14))
+        ttk.Label(self.audio_info, text="Radio audio", style="Card.TLabel", font=("Arial", 14, "bold")).pack(anchor="w")
+        self.audio_description = ttk.Label(self.audio_info, text="The transceiver owner sends system audio to the guest.", style="Muted.TLabel")
+        self.audio_description.pack(anchor="w", pady=(6, 0))
 
         self.radio_card = self._card(self.room_view)
         self.radio_card.pack(fill="x", pady=(0, 14))
@@ -292,17 +232,8 @@ class IcomShareClient:
         controls = ttk.Frame(self.room_view)
         controls.pack(fill="x")
 
-        self.audio_button = ttk.Button(controls, text="Start audio devices", style="Primary.TButton", command=self.toggle_audio)
+        self.audio_button = ttk.Button(controls, text="Start audio", style="Primary.TButton", command=self.toggle_audio)
         self.audio_button.pack(side="left")
-        ttk.Button(controls, text="Refresh devices", command=self._refresh_devices).pack(side="left", padx=10)
-
-    def _sync_volumes(self, *_args: object) -> None:
-        input_percent = self.input_volume.get()
-        output_percent = self.output_volume.get()
-        self.input_volume_value = input_percent / 100.0
-        self.output_volume_value = output_percent / 100.0
-        self.input_volume_text.set(f"{round(input_percent)}%")
-        self.output_volume_text.set(f"{round(output_percent)}%")
 
     def _show_welcome(self) -> None:
         self.room_view.pack_forget()
@@ -311,32 +242,15 @@ class IcomShareClient:
     def _show_room(self) -> None:
         self.welcome_view.pack_forget()
         self.room_view.pack(fill="both", expand=True)
-        self.role_label.configure(text=f"You are the {self.role}")
+        self.role_label.configure(text="Administrator — transceiver owner" if self.role == "admin" else "Guest — remote operator")
         self.code_text.set(self.room_code)
+        if self.role == "admin":
+            self.audio_description.configure(text="Your default system input sends radio audio to the guest.")
+            self.audio_button.configure(text="Start radio audio")
+        else:
+            self.audio_description.configure(text="Receive the transceiver owner's audio on your default system output.")
+            self.audio_button.configure(text="Start audio receive")
         self._update_radio_ui()
-
-    def _refresh_devices(self) -> None:
-        try:
-            devices = sd.query_devices()
-        except Exception as error:
-            self.status_text.set(f"Device error: {error}")
-            return
-        self.input_devices = {
-            f"{index}: {device['name']}": index
-            for index, device in enumerate(devices)
-            if int(device["max_input_channels"]) > 0
-        }
-        self.output_devices = {
-            f"{index}: {device['name']}": index
-            for index, device in enumerate(devices)
-            if int(device["max_output_channels"]) > 0
-        }
-        self.input_combo["values"] = list(self.input_devices)
-        self.output_combo["values"] = list(self.output_devices)
-        if self.input_devices and self.input_device.get() not in self.input_devices:
-            self.input_device.set(next(iter(self.input_devices)))
-        if self.output_devices and self.output_device.get() not in self.output_devices:
-            self.output_device.set(next(iter(self.output_devices)))
 
     def _refresh_serial_ports(self) -> None:
         self.serial_ports = {
@@ -414,8 +328,6 @@ class IcomShareClient:
                     messagebox.showerror("IC-7300 CAT error", str(value))
         except queue.Empty:
             pass
-        self.meter_value.set(self.latest_level)
-        self.level_text.set(f"Input level: {self.latest_level:.0f}%" if self.latest_level else "Silent")
         self.root.after(30, self._drain_events)
 
     def _handle_message(self, message: dict[str, object]) -> None:
@@ -426,23 +338,9 @@ class IcomShareClient:
             self.status_text.set("Connected")
             self._show_room()
         elif message_type == "room-state":
-            self.room_mode = str(message.get("mode", "off"))
             self.has_guest = bool(message.get("hasGuest"))
-            self.mode_var.set(self.room_mode)
             self.peer_text.set("Participants: 2 / 2" if self.has_guest else "Waiting for guest")
-            self._update_mode_ui()
             self.radio_allowed = bool(message.get("radioAllowed"))
-            self.radio_available = bool(message.get("radioAvailable"))
-            self.radio_frequency = int(message.get("radioFrequency") or 0)
-            self.radio_mode = str(message.get("radioMode") or "USB")
-            self.radio_transmitting = bool(message.get("radioTransmitting"))
-            self.radio_allowed_choice.set(self.radio_allowed)
-            self.guest_min_frequency.set(f"{int(message.get('guestMinFrequency') or 100000) / 1_000_000:.6f}")
-            self.guest_max_frequency.set(f"{int(message.get('guestMaxFrequency') or 200000000) / 1_000_000:.6f}")
-            self.allowed_guest_modes = [str(mode) for mode in message.get("guestRadioModes") or MODE_CODES]
-            for mode, variable in self.guest_mode_vars.items():
-                variable.set(mode in self.allowed_guest_modes)
-            self._update_radio_ui()
         elif message_type == "radio-command":
             if self.role == "admin":
                 self._execute_radio_command(message.get("command") or {})
@@ -451,25 +349,6 @@ class IcomShareClient:
             self.leave_room()
         elif message_type == "error":
             messagebox.showerror("IcomShare", str(message.get("message", "Unknown server error.")))
-
-    def _update_mode_ui(self) -> None:
-        if self.role == "admin":
-            self.mode_card.pack(fill="x", pady=(0, 14), before=self.guest_card)
-            self.guest_card.pack_forget()
-            labels = {
-                "guest-listens": "Your microphone is sent to the guest.",
-                "admin-listens": "The guest microphone is sent to you.",
-                "off": "Transmission is off.",
-            }
-        else:
-            self.mode_card.pack_forget()
-            self.guest_card.pack(fill="x", pady=(0, 14))
-            labels = {
-                "guest-listens": "You are listening to the administrator.",
-                "admin-listens": "The administrator is listening to you.",
-                "off": "Transmission is off.",
-            }
-        self.mode_status.set(labels.get(self.room_mode, "Transmission is off."))
 
     def _can_control_radio(self) -> bool:
         return self.radio_available and (self.role == "admin" or self.radio_allowed)
@@ -665,20 +544,15 @@ class IcomShareClient:
         self._update_radio_ui()
         self._send_json({"type": "radio-state", "radio": state})
 
-    def set_mode(self) -> None:
-        self._send_json({"type": "set-mode", "mode": self.mode_var.get()})
-
     def _send_json(self, value: dict[str, object]) -> None:
         if not self.socket or not self.socket.sock or not self.socket.sock.connected:
-            messagebox.showerror("Not connected", "Connect to a IcomShare room first.")
+            messagebox.showerror("Not connected", "Connect to an IcomShare room first.")
             return
         with self.socket_send_lock:
             self.socket.send(json.dumps(value))
 
     def _is_sender(self) -> bool:
-        return (self.role == "admin" and self.room_mode == "guest-listens") or (
-            self.role == "guest" and self.room_mode == "admin-listens"
-        )
+        return self.role == "admin"
 
     def toggle_audio(self) -> None:
         if self.audio_enabled:
@@ -688,31 +562,29 @@ class IcomShareClient:
 
     def _start_audio(self) -> None:
         try:
-            input_index = self.input_devices[self.input_device.get()]
-            output_index = self.output_devices[self.output_device.get()]
-            self.input_stream = sd.RawInputStream(
-                samplerate=SAMPLE_RATE,
-                blocksize=BLOCK_SIZE,
-                device=input_index,
-                channels=1,
-                dtype="int16",
-                callback=self._input_callback,
-            )
-            self.output_stream = sd.RawOutputStream(
-                samplerate=SAMPLE_RATE,
-                blocksize=BLOCK_SIZE,
-                device=output_index,
-                channels=1,
-                dtype="int16",
-                callback=self._output_callback,
-                latency="low",
-            )
-            self.output_stream.start()
-            self.input_stream.start()
+            if self.role == "admin":
+                self.input_stream = sd.RawInputStream(
+                    samplerate=SAMPLE_RATE,
+                    blocksize=BLOCK_SIZE,
+                    channels=1,
+                    dtype="int16",
+                    callback=self._input_callback,
+                )
+                self.input_stream.start()
+            else:
+                self.output_stream = sd.RawOutputStream(
+                    samplerate=SAMPLE_RATE,
+                    blocksize=BLOCK_SIZE,
+                    channels=1,
+                    dtype="int16",
+                    callback=self._output_callback,
+                    latency="low",
+                )
+                self.output_stream.start()
             self.audio_enabled = True
-            self.audio_button.configure(text="Stop audio devices")
-            self.status_text.set("Connected — audio ready")
-        except (KeyError, sd.PortAudioError, ValueError) as error:
+            self.audio_button.configure(text="Stop audio")
+            self.status_text.set("Connected — audio active")
+        except (sd.PortAudioError, ValueError) as error:
             self._stop_audio()
             messagebox.showerror("Audio device error", str(error))
 
@@ -727,18 +599,10 @@ class IcomShareClient:
         self.input_stream = None
         self.output_stream = None
         self.audio_enabled = False
-        self.meter_value.set(0.0)
-        self.level_text.set("Silent")
-        self.audio_button.configure(text="Start audio devices")
+        self.audio_button.configure(text="Start radio audio" if self.role == "admin" else "Start audio receive")
 
     def _input_callback(self, indata: object, _frames: int, _time: object, _status: sd.CallbackFlags) -> None:
-        samples = np.frombuffer(indata, dtype=np.int16).astype(np.float32)
-        gain = self.input_volume_value
-        samples = np.clip(samples * gain, -32768, 32767).astype(np.int16)
-        rms = float(np.sqrt(np.mean(samples.astype(np.float32) ** 2)))
-        level = min(100.0, rms / 32768.0 * 360.0)
-        self.latest_level = level
-
+        samples = np.frombuffer(indata, dtype=np.int16)
         if not self._is_sender() or not self.socket or not self.socket.sock or not self.socket.sock.connected:
             return
         packet = struct.pack("<II", self.sequence, SAMPLE_RATE) + samples.tobytes()
@@ -758,8 +622,7 @@ class IcomShareClient:
             pass
         if len(data) < needed:
             data += b"\0" * (needed - len(data))
-        samples = np.frombuffer(data[:needed], dtype=np.int16).astype(np.float32)
-        samples = np.clip(samples * self.output_volume_value, -32768, 32767).astype(np.int16)
+        samples = np.frombuffer(data[:needed], dtype=np.int16)
         outdata[:] = samples.tobytes()
 
     def _receive_audio(self, packet: bytes) -> None:

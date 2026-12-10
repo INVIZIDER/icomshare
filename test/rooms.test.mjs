@@ -14,17 +14,15 @@ test('creates a six-character room and lets one guest join', () => {
   assert.throws(() => store.joinRoom(room.code, {}), RoomError);
 });
 
-test('only the admin can choose the audio direction', () => {
+test('room has one permanent administrator and optional guest', () => {
   const store = new RoomStore();
   const admin = {};
   const guest = {};
   const room = store.createRoom(admin);
   store.joinRoom(room.code, guest);
 
-  store.setMode(room, admin, 'admin-listens');
-  assert.equal(room.mode, 'admin-listens');
-  assert.throws(() => store.setMode(room, guest, 'guest-listens'), (error) => error.code === 'FORBIDDEN');
-  assert.throws(() => store.setMode(room, admin, 'invalid'), (error) => error.code === 'INVALID_MODE');
+  assert.equal(room.admin, admin);
+  assert.equal(room.guest, guest);
 });
 
 test('leaving as admin closes the room while guest leaving keeps it available', () => {
@@ -37,7 +35,6 @@ test('leaving as admin closes the room while guest leaving keeps it available', 
   const guestResult = store.leave(guest);
   assert.equal(guestResult.closed, false);
   assert.equal(room.guest, null);
-  assert.equal(room.mode, 'off');
 
   const adminResult = store.leave(admin);
   assert.equal(adminResult.closed, true);

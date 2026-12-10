@@ -1,7 +1,6 @@
 import { randomInt } from 'node:crypto';
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const MODES = new Set(['off', 'admin-listens', 'guest-listens']);
 const RADIO_ACTIONS = new Set(['set-frequency', 'set-mode', 'ptt']);
 const RADIO_MODES = new Set(['LSB', 'USB', 'AM', 'CW', 'RTTY', 'FM']);
 
@@ -20,7 +19,6 @@ export class RoomStore {
       code,
       admin,
       guest: null,
-      mode: 'off',
       radioAllowed: false,
       radioAvailable: false,
       radioFrequency: 0,
@@ -42,13 +40,6 @@ export class RoomStore {
     return room;
   }
 
-  setMode(room, socket, mode) {
-    if (room.admin !== socket) throw new RoomError('Only the administrator can change the audio direction.', 'FORBIDDEN');
-    if (!MODES.has(mode)) throw new RoomError('Unknown transmission mode.', 'INVALID_MODE');
-    room.mode = mode;
-    return room;
-  }
-
   findBySocket(socket) {
     for (const room of this.rooms.values()) {
       if (room.admin === socket || room.guest === socket) return room;
@@ -64,7 +55,6 @@ export class RoomStore {
       return { room, closed: true };
     }
     room.guest = null;
-    room.mode = 'off';
     room.radioAllowed = false;
     return { room, closed: false };
   }
@@ -134,7 +124,6 @@ export class RoomStore {
     return {
       type: 'room-state',
       code: room.code,
-      mode: room.mode,
       hasGuest: Boolean(room.guest),
       radioAllowed: room.radioAllowed,
       radioAvailable: room.radioAvailable,

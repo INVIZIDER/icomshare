@@ -5,17 +5,13 @@ IcomShare is a Tkinter desktop application for private rooms with one administra
 ## Features
 
 - Create or join a room with a six-character code.
-- Administrator-only audio direction control:
-  - Guest listens to administrator
-  - Administrator listens to guest
-  - Transmission off
-- Select input and output devices independently on each side.
-- Independent transmission and listening volume on each side.
-- PCM16, 48 kHz, mono, 20 ms blocks.
-- Native desktop Tkinter interface in English.
+- Fixed audio flow: the transceiver-owning administrator sends PCM16 audio to the guest.
+- Uses the operating system default audio devices without input/output selection or volume panels.
+- Clear, neutral gray Tkinter desktop interface.
 - IC-7300 USB CI-V CAT control for frequency, mode, and press-to-talk.
-- Explicit administrator authorization is required before the guest can control the radio.
-- Server and desktop PTT watchdogs stop a transmission after 15 seconds.
+- Guest control starts only after explicit administrator authorization.
+- Administrator defines guest frequency range and allowed modulation modes.
+- Server and desktop PTT watchdogs stop transmission after 15 seconds.
 
 ## Requirements
 
