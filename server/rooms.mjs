@@ -120,8 +120,12 @@ export class RoomStore {
       throw new RoomError('PTT must be true or false.', 'INVALID_RADIO_COMMAND');
     }
     if (command.action === 'ptt') {
+      const transmitter = socket === room.admin ? 'admin' : 'guest';
+      if (!command.active && socket === room.guest && room.radioTransmitting && room.radioTransmitter !== 'guest') {
+        throw new RoomError('The administrator currently owns the transmitter.', 'PTT_FORBIDDEN');
+      }
       room.radioTransmitting = command.active;
-      room.radioTransmitter = command.active ? (socket === room.admin ? 'admin' : 'guest') : null;
+      room.radioTransmitter = command.active ? transmitter : null;
     }
     return { action: command.action, hz: command.hz, mode: command.mode, active: command.active };
   }

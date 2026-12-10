@@ -119,3 +119,23 @@ test('administrator TX policy and transmitter state are synchronized', () => {
     (error) => error.code === 'FORBIDDEN',
   );
 });
+
+test('PTT toggles belong to the participant pressing TX', () => {
+  const store = new RoomStore();
+  const admin = {};
+  const guest = {};
+  const room = store.createRoom(admin);
+  store.joinRoom(room.code, guest);
+  store.setRadioAllowed(room, admin, true);
+
+  store.acceptRadioCommand(room, admin, { action: 'ptt', active: true });
+  assert.throws(
+    () => store.acceptRadioCommand(room, guest, { action: 'ptt', active: false }),
+    (error) => error.code === 'PTT_FORBIDDEN',
+  );
+
+  store.acceptRadioCommand(room, guest, { action: 'ptt', active: true });
+  assert.equal(store.state(room).radioTransmitter, 'guest');
+  store.acceptRadioCommand(room, guest, { action: 'ptt', active: false });
+  assert.equal(store.state(room).radioTransmitting, false);
+});

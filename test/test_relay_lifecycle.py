@@ -35,6 +35,15 @@ class RelayLifecycleTests(unittest.TestCase):
             },
         )
 
+    def test_local_ptt_state_tracks_transmitter_owner(self) -> None:
+        self.client.role = "guest"
+        self.client.radio_transmitting = True
+        self.client.radio_transmitter = "admin"
+        self.assertFalse(self.client._local_ptt_active())
+
+        self.client.radio_transmitter = "guest"
+        self.assertTrue(self.client._local_ptt_active())
+
 
 if __name__ == "__main__":
     unittest.main()

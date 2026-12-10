@@ -605,8 +605,10 @@ class IcomShareClient:
             limit = "unlimited" if self.ptt_limit_seconds == 0 else f"limit {self.ptt_limit_seconds} sec"
             source = "guest" if self.radio_transmitter == "guest" else "administrator"
             self.radio_status_text.set(f"TRANSMITTING — {source} — {limit}")
-            self.ptt_button.configure(text="TX ON")
-            self.ptt_button.configure(style="TransmitOn.TButton")
+            if self._local_ptt_active():
+                self.ptt_button.configure(style="TransmitOn.TButton", text="TX ON")
+            else:
+                self.ptt_button.configure(style="Transmit.TButton", text="Take TX")
             self.tx_source_text.set(f"TX: {source.upper()}")
         elif self.radio_available:
             authorization = "Guest allowed" if self.radio_allowed else "Administrator only"
@@ -758,12 +760,16 @@ class IcomShareClient:
         self._send_json({"type": "radio-command", "command": {"action": "ptt", "active": False}})
 
     def toggle_ptt(self) -> None:
-        self.set_ptt(not self.radio_transmitting)
+        self.set_ptt(not self._local_ptt_active())
+
+    def _local_ptt_active(self) -> bool:
+        return self.radio_transmitting and self.radio_transmitter == self.role
 
     def set_ptt(self, active: bool) -> None:
         if not self._can_control_radio():
             return
         self.radio_transmitting = active
+        self.radio_transmitter = self.role if active else ""
         self._update_radio_ui()
         if active and self.ptt_timer is None and self.ptt_limit_seconds > 0:
             self.ptt_timer = self.root.after(self.ptt_limit_seconds * 1000, self._ptt_timeout)
