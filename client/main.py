@@ -22,9 +22,9 @@ BLOCK_SIZE = 960  # 20 ms of mono PCM16
 class IcomShareClient:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.root.title("IcomShare")
-        self.root.geometry("980x720")
-        self.root.minsize(840, 620)
+        self.root.title("IcomShare — IC-7300")
+        self.root.geometry("980x680")
+        self.root.minsize(800, 560)
 
         self.events: queue.Queue[tuple[str, object]] = queue.Queue()
         self.socket: websocket.WebSocketApp | None = None
@@ -52,8 +52,8 @@ class IcomShareClient:
 
         self.server_url = tk.StringVar(value=os.getenv("ICOMSHARE_URL", "ws://localhost:3000/socket"))
         self.join_code = tk.StringVar()
-        self.status_text = tk.StringVar(value="Not connected")
-        self.peer_text = tk.StringVar(value="Waiting for another participant")
+        self.status_text = tk.StringVar(value="Немає з’єднання")
+        self.peer_text = tk.StringVar(value="Очікування другого учасника")
         self.code_text = tk.StringVar(value="------")
         self.serial_ports: dict[str, str] = {}
         self.serial_port = tk.StringVar()
@@ -61,12 +61,12 @@ class IcomShareClient:
         self.frequency_text = tk.StringVar(value="14.074000")
         self.radio_mode_choice = tk.StringVar(value="USB")
         self.radio_allowed_choice = tk.BooleanVar(value=False)
-        self.radio_status_text = tk.StringVar(value="IC-7300 not connected")
+        self.radio_status_text = tk.StringVar(value="IC-7300 не підключено")
         self.radio_frequency_text = tk.StringVar(value="---.------ MHz")
         self.guest_min_frequency = tk.StringVar(value="0.100000")
         self.guest_max_frequency = tk.StringVar(value="200.000000")
         self.guest_mode_vars = {mode: tk.BooleanVar(value=True) for mode in MODE_CODES}
-        self.guest_policy_text = tk.StringVar(value="Guest limits: 0.100000–200.000000 MHz; all modes")
+        self.guest_policy_text = tk.StringVar(value="Обмеження гостя: 0.100000–200.000000 МГц; усі режими")
 
         self._configure_style()
         self._build_ui()
@@ -76,34 +76,42 @@ class IcomShareClient:
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
     def _configure_style(self) -> None:
-        self.root.configure(bg="#25282c")
+        self.root.configure(bg="#f0f0f0")
         style = ttk.Style(self.root)
         style.theme_use("clam")
-        style.configure("TFrame", background="#25282c")
-        style.configure("Card.TFrame", background="#3b3f44", relief="flat")
-        style.configure("TLabel", background="#25282c", foreground="#f2f3f4", font=("Arial", 11))
-        style.configure("Card.TLabel", background="#3b3f44", foreground="#f2f3f4", font=("Arial", 11))
-        style.configure("Muted.TLabel", background="#3b3f44", foreground="#c4c8cc", font=("Arial", 10))
-        style.configure("Title.TLabel", background="#25282c", foreground="#ffffff", font=("Arial", 22, "bold"))
-        style.configure("Accent.TLabel", background="#25282c", foreground="#ffffff", font=("Arial", 10, "bold"))
-        style.configure("Code.TLabel", background="#3b3f44", foreground="#ffffff", font=("Consolas", 16, "bold"))
-        style.configure("TButton", background="#646a71", foreground="#ffffff", borderwidth=0, padding=(12, 8), font=("Arial", 10, "bold"))
-        style.map("TButton", background=[("active", "#767d85"), ("disabled", "#4c5055")], foreground=[("disabled", "#969ba1")])
-        style.configure("Primary.TButton", background="#717980", foreground="#ffffff")
-        style.map("Primary.TButton", background=[("active", "#858e96"), ("disabled", "#4c5055")])
-        style.configure("Transmit.TButton", background="#a74444", foreground="#ffffff")
-        style.map("Transmit.TButton", background=[("active", "#bd5252"), ("disabled", "#51555a")], foreground=[("disabled", "#969ba1")])
-        style.configure("Dark.TEntry", fieldbackground="#f3f4f5", foreground="#17191c", insertcolor="#17191c", borderwidth=0, relief="flat")
-        style.configure("TCombobox", fieldbackground="#f3f4f5", foreground="#17191c", background="#a9afb5", arrowsize=16)
-        style.configure("TCheckbutton", background="#3b3f44", foreground="#f2f3f4")
+        style.configure("TFrame", background="#f0f0f0")
+        style.configure("Card.TFrame", background="#f0f0f0", relief="groove", borderwidth=1)
+        style.configure("TLabel", background="#f0f0f0", foreground="#111111", font=("TkDefaultFont", 10))
+        style.configure("Card.TLabel", background="#f0f0f0", foreground="#111111", font=("TkDefaultFont", 10))
+        style.configure("Muted.TLabel", background="#f0f0f0", foreground="#444444", font=("TkDefaultFont", 9))
+        style.configure("Title.TLabel", background="#f0f0f0", foreground="#111111", font=("TkDefaultFont", 16, "bold"))
+        style.configure("Accent.TLabel", background="#f0f0f0", foreground="#111111", font=("TkDefaultFont", 10, "bold"))
+        style.configure("Code.TLabel", background="#f0f0f0", foreground="#111111", font=("TkFixedFont", 12, "bold"))
+        style.configure(
+            "TButton",
+            background="#e1e1e1",
+            foreground="#111111",
+            borderwidth=1,
+            relief="raised",
+            padding=(10, 4),
+            font=("TkDefaultFont", 9),
+        )
+        style.map("TButton", background=[("active", "#d6d6d6"), ("pressed", "#c8c8c8"), ("disabled", "#eeeeee")], foreground=[("disabled", "#888888")])
+        style.configure("Primary.TButton", background="#e1e1e1", foreground="#111111")
+        style.map("Primary.TButton", background=[("active", "#d6d6d6"), ("pressed", "#c8c8c8"), ("disabled", "#eeeeee")])
+        style.configure("Transmit.TButton", background="#e1e1e1", foreground="#111111")
+        style.map("Transmit.TButton", background=[("active", "#c8c8c8"), ("pressed", "#bdbdbd"), ("disabled", "#eeeeee")], foreground=[("disabled", "#888888")])
+        style.configure("Dark.TEntry", fieldbackground="#ffffff", foreground="#111111", insertcolor="#111111", borderwidth=1, relief="sunken", padding=(4, 3))
+        style.configure("TCombobox", fieldbackground="#ffffff", foreground="#111111", background="#e1e1e1", arrowsize=14)
+        style.configure("TCheckbutton", background="#f0f0f0", foreground="#111111", font=("TkDefaultFont", 9))
 
     def _build_ui(self) -> None:
-        header = ttk.Frame(self.root, padding=(28, 18))
+        header = ttk.Frame(self.root, padding=(10, 8))
         header.pack(fill="x")
-        ttk.Label(header, text="ICOMSHARE", style="Accent.TLabel").pack(side="left")
-        ttk.Label(header, text="IC-7300 control", style="TLabel").pack(side="right")
+        ttk.Label(header, text="IcomShare", style="Accent.TLabel").pack(side="left")
+        ttk.Label(header, text="Віддалене керування IC-7300", style="Muted.TLabel").pack(side="right")
 
-        self.content = ttk.Frame(self.root, padding=(34, 20))
+        self.content = ttk.Frame(self.root, padding=(10, 4, 10, 10))
         self.content.pack(fill="both", expand=True)
         self.welcome_view = ttk.Frame(self.content)
         self.room_view = ttk.Frame(self.content)
@@ -111,34 +119,29 @@ class IcomShareClient:
         self._build_room()
 
     def _card(self, parent: tk.Misc, **kwargs: object) -> ttk.Frame:
-        return ttk.Frame(parent, style="Card.TFrame", padding=24, **kwargs)
+        return ttk.Frame(parent, style="Card.TFrame", padding=10, **kwargs)
 
     def _build_welcome(self) -> None:
-        ttk.Label(self.welcome_view, text="IC-7300 CONTROL", style="Title.TLabel").pack(anchor="w", pady=(4, 18))
+        connection = self._card(self.welcome_view)
+        connection.pack(fill="x")
 
-        cards = ttk.Frame(self.welcome_view)
-        cards.pack(fill="x")
-        cards.columnconfigure((0, 1), weight=1)
+        ttk.Label(connection, text="Адреса сервера", style="Card.TLabel").grid(row=0, column=0, sticky="w", padx=(0, 8), pady=3)
+        ttk.Entry(connection, textvariable=self.server_url, style="Dark.TEntry").grid(row=0, column=1, sticky="ew", pady=3)
 
-        create_card = self._card(cards)
-        create_card.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
-        ttk.Label(create_card, text="New room", style="Card.TLabel", font=("Arial", 16, "bold")).pack(anchor="w")
-        ttk.Label(create_card, text="Create a six-character code and invite one guest.", style="Muted.TLabel", wraplength=360).pack(anchor="w", pady=(8, 28))
-        ttk.Button(create_card, text="Create room", style="Primary.TButton", command=self.create_room).pack(fill="x")
-
-        join_card = self._card(cards)
-        join_card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
-        ttk.Label(join_card, text="Join a room", style="Card.TLabel", font=("Arial", 16, "bold")).pack(anchor="w")
-        ttk.Label(join_card, text="Enter the code provided by the room administrator.", style="Muted.TLabel", wraplength=360).pack(anchor="w", pady=(8, 10))
-        code_entry = ttk.Entry(join_card, textvariable=self.join_code, style="Dark.TEntry", font=("Consolas", 13, "bold"))
-        code_entry.pack(fill="x", pady=(0, 10))
+        ttk.Label(connection, text="Код кімнати", style="Card.TLabel").grid(row=1, column=0, sticky="w", padx=(0, 8), pady=3)
+        code_entry = ttk.Entry(connection, textvariable=self.join_code, style="Dark.TEntry", font=("TkFixedFont", 11, "bold"), width=18)
+        code_entry.grid(row=1, column=1, sticky="ew", pady=3)
         code_entry.bind("<KeyRelease>", lambda _event: self.join_code.set(self.join_code.get().upper()[:6]))
-        ttk.Button(join_card, text="Join", command=self.join_room).pack(fill="x")
 
-        server_card = self._card(self.welcome_view)
-        server_card.pack(fill="x", pady=(20, 0))
-        ttk.Label(server_card, text="Server WebSocket URL", style="Muted.TLabel").pack(anchor="w")
-        ttk.Entry(server_card, textvariable=self.server_url, style="Dark.TEntry").pack(fill="x", pady=(7, 0))
+        actions = ttk.Frame(connection, style="Card.TFrame")
+        actions.grid(row=2, column=0, columnspan=2, pady=(8, 0))
+        ttk.Button(actions, text="Створити кімнату", style="Primary.TButton", command=self.create_room).pack(side="left", padx=(0, 6))
+        ttk.Button(actions, text="Приєднатися", command=self.join_room).pack(side="left")
+        connection.columnconfigure(1, weight=1)
+
+        help_panel = self._card(self.welcome_view)
+        help_panel.pack(fill="x", pady=(8, 0))
+        ttk.Label(help_panel, text="Створіть кімнату й передайте шестизначний код іншому учаснику, або введіть отриманий код і приєднайтеся.", style="Muted.TLabel").pack(anchor="w")
 
     def _build_room(self) -> None:
         top = ttk.Frame(self.room_view)
@@ -146,9 +149,9 @@ class IcomShareClient:
         heading = ttk.Frame(top)
         heading.pack(side="left")
         ttk.Label(heading, textvariable=self.code_text, style="Code.TLabel").pack(anchor="w")
-        self.role_label = ttk.Label(heading, text="Room", style="TLabel")
+        self.role_label = ttk.Label(heading, text="Кімната", style="TLabel")
         self.role_label.pack(anchor="w", pady=(5, 0))
-        ttk.Button(top, text="Leave room", command=self.leave_room).pack(side="right")
+        ttk.Button(top, text="Вийти з кімнати", command=self.leave_room).pack(side="right")
 
         connection = self._card(self.room_view)
         connection.pack(fill="x", pady=(20, 14))
@@ -159,25 +162,25 @@ class IcomShareClient:
 
         self.radio_card = self._card(self.room_view)
         self.radio_card.pack(fill="x", pady=(0, 14))
-        ttk.Label(self.radio_card, text="IC-7300", style="Card.TLabel", font=("Arial", 14, "bold")).pack(anchor="w")
+        ttk.Label(self.radio_card, text="IC-7300", style="Card.TLabel", font=("TkDefaultFont", 11, "bold")).pack(anchor="w")
         ttk.Label(self.radio_card, textvariable=self.radio_status_text, style="Muted.TLabel").pack(anchor="w", pady=(5, 10))
 
         self.admin_serial_panel = ttk.Frame(self.radio_card, style="Card.TFrame")
         self.admin_serial_panel.pack(fill="x", pady=(0, 10))
-        ttk.Label(self.admin_serial_panel, text="USB CAT port", style="Muted.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(self.admin_serial_panel, text="USB-порт CAT", style="Muted.TLabel").grid(row=0, column=0, sticky="w")
         self.serial_combo = ttk.Combobox(self.admin_serial_panel, textvariable=self.serial_port, state="readonly", width=38)
         self.serial_combo.grid(row=1, column=0, sticky="ew", padx=(0, 8))
-        ttk.Label(self.admin_serial_panel, text="Baud rate", style="Muted.TLabel").grid(row=0, column=1, sticky="w")
+        ttk.Label(self.admin_serial_panel, text="Швидкість", style="Muted.TLabel").grid(row=0, column=1, sticky="w")
         self.baud_combo = ttk.Combobox(self.admin_serial_panel, textvariable=self.serial_baud, values=("4800", "9600", "19200", "38400", "57600", "115200"), state="readonly", width=10)
         self.baud_combo.grid(row=1, column=1, padx=(0, 8))
-        self.radio_connect_button = ttk.Button(self.admin_serial_panel, text="Connect IC-7300", command=self.toggle_radio)
+        self.radio_connect_button = ttk.Button(self.admin_serial_panel, text="Підключити IC-7300", command=self.toggle_radio)
         self.radio_connect_button.grid(row=1, column=2, padx=(0, 8))
-        ttk.Button(self.admin_serial_panel, text="Refresh ports", command=self._refresh_serial_ports).grid(row=1, column=3)
+        ttk.Button(self.admin_serial_panel, text="Оновити порти", command=self._refresh_serial_ports).grid(row=1, column=3)
         self.admin_serial_panel.columnconfigure(0, weight=1)
 
         self.permission_control = ttk.Checkbutton(
             self.admin_serial_panel,
-            text="Allow the connected guest to tune and transmit",
+            text="Дозволити гостю налаштовувати частоту й передавати",
             variable=self.radio_allowed_choice,
             command=self.set_radio_permission,
         )
@@ -185,29 +188,29 @@ class IcomShareClient:
 
         self.policy_panel = ttk.Frame(self.radio_card, style="Card.TFrame")
         self.policy_panel.pack(fill="x", pady=(8, 10))
-        ttk.Label(self.policy_panel, text="Guest frequency range (MHz)", style="Muted.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Label(self.policy_panel, text="Діапазон частот гостя (МГц)", style="Muted.TLabel").grid(row=0, column=0, columnspan=2, sticky="w")
         ttk.Entry(self.policy_panel, textvariable=self.guest_min_frequency, style="Dark.TEntry", width=13).grid(row=1, column=0, padx=(0, 6))
         ttk.Entry(self.policy_panel, textvariable=self.guest_max_frequency, style="Dark.TEntry", width=13).grid(row=1, column=1, padx=(0, 10))
-        ttk.Label(self.policy_panel, text="Allowed guest modes", style="Muted.TLabel").grid(row=0, column=2, sticky="w")
+        ttk.Label(self.policy_panel, text="Дозволені режими гостя", style="Muted.TLabel").grid(row=0, column=2, sticky="w")
         mode_frame = ttk.Frame(self.policy_panel, style="Card.TFrame")
         mode_frame.grid(row=1, column=2, padx=(0, 10))
         for mode, variable in self.guest_mode_vars.items():
             ttk.Checkbutton(mode_frame, text=mode, variable=variable).pack(side="left", padx=(0, 5))
-        ttk.Button(self.policy_panel, text="Apply guest limits", command=self.set_radio_policy).grid(row=1, column=3)
+        ttk.Button(self.policy_panel, text="Застосувати обмеження", command=self.set_radio_policy).grid(row=1, column=3)
         self.policy_panel.columnconfigure(2, weight=1)
         ttk.Label(self.radio_card, textvariable=self.guest_policy_text, style="Muted.TLabel").pack(anchor="w", pady=(0, 10))
 
         tuning = ttk.Frame(self.radio_card, style="Card.TFrame")
         tuning.pack(fill="x")
-        ttk.Label(tuning, text="Frequency (MHz)", style="Muted.TLabel").grid(row=0, column=0, sticky="w")
+        ttk.Label(tuning, text="Частота (МГц)", style="Muted.TLabel").grid(row=0, column=0, sticky="w")
         self.frequency_entry = ttk.Entry(tuning, textvariable=self.frequency_text, style="Dark.TEntry", width=15)
         self.frequency_entry.grid(row=1, column=0, padx=(0, 8))
-        ttk.Label(tuning, text="Mode", style="Muted.TLabel").grid(row=0, column=1, sticky="w")
+        ttk.Label(tuning, text="Режим", style="Muted.TLabel").grid(row=0, column=1, sticky="w")
         self.radio_mode_combo = ttk.Combobox(tuning, textvariable=self.radio_mode_choice, values=tuple(MODE_CODES), state="readonly", width=9)
         self.radio_mode_combo.grid(row=1, column=1, padx=(0, 8))
-        self.apply_radio_button = ttk.Button(tuning, text="Set", command=self.apply_radio_settings)
+        self.apply_radio_button = ttk.Button(tuning, text="Встановити", command=self.apply_radio_settings)
         self.apply_radio_button.grid(row=1, column=2, padx=(0, 8))
-        self.read_radio_button = ttk.Button(tuning, text="Read", command=self.read_radio)
+        self.read_radio_button = ttk.Button(tuning, text="Зчитати", command=self.read_radio)
         self.read_radio_button.grid(row=1, column=3, padx=(0, 8))
         ttk.Label(tuning, textvariable=self.radio_frequency_text, style="Code.TLabel").grid(row=1, column=4, padx=(8, 8))
         self.ptt_button = ttk.Button(tuning, text="TX", style="Transmit.TButton")
@@ -219,7 +222,7 @@ class IcomShareClient:
         controls = ttk.Frame(self.room_view)
         controls.pack(fill="x")
 
-        self.audio_button = ttk.Button(controls, text="Start audio", style="Primary.TButton", command=self.toggle_audio)
+        self.audio_button = ttk.Button(controls, text="Запустити звук", style="Primary.TButton", command=self.toggle_audio)
         self.audio_button.pack(side="left")
 
     def _show_welcome(self) -> None:
@@ -229,12 +232,12 @@ class IcomShareClient:
     def _show_room(self) -> None:
         self.welcome_view.pack_forget()
         self.room_view.pack(fill="both", expand=True)
-        self.role_label.configure(text="Administrator" if self.role == "admin" else "Guest")
+        self.role_label.configure(text="Адміністратор" if self.role == "admin" else "Гість")
         self.code_text.set(self.room_code)
         if self.role == "admin":
-            self.audio_button.configure(text="Start radio audio")
+            self.audio_button.configure(text="Запустити звук радіостанції")
         else:
-            self.audio_button.configure(text="Start audio receive")
+            self.audio_button.configure(text="Запустити приймання звуку")
         self._update_radio_ui()
 
     def _refresh_serial_ports(self) -> None:
@@ -245,7 +248,7 @@ class IcomShareClient:
         self.serial_combo["values"] = list(self.serial_ports)
         if self.serial_ports and self.serial_port.get() not in self.serial_ports:
             self.serial_port.set(next(iter(self.serial_ports)))
-        self.radio_status_text.set("Select a USB CAT port" if self.serial_ports else "No serial ports detected")
+        self.radio_status_text.set("Виберіть USB-порт CAT" if self.serial_ports else "Послідовні порти не знайдено")
 
     def create_room(self) -> None:
         self._connect({"type": "create"})
@@ -253,7 +256,7 @@ class IcomShareClient:
     def join_room(self) -> None:
         code = self.join_code.get().strip().upper()
         if len(code) != 6:
-            messagebox.showerror("Invalid code", "The room code must contain exactly six characters.")
+            messagebox.showerror("Некоректний код", "Код кімнати має містити рівно шість символів.")
             return
         self._connect({"type": "join", "code": code})
 
@@ -261,7 +264,7 @@ class IcomShareClient:
         if self.socket_thread and self.socket_thread.is_alive():
             self.socket.close()
         self.pending_request = request
-        self.status_text.set("Connecting...")
+        self.status_text.set("Підключення…")
         url = self.server_url.get().strip()
 
         self.socket = websocket.WebSocketApp(
@@ -298,10 +301,10 @@ class IcomShareClient:
                 if kind == "message":
                     self._handle_message(value)  # type: ignore[arg-type]
                 elif kind == "connection_error":
-                    self.status_text.set(f"Connection error: {value}")
-                    messagebox.showerror("Connection error", str(value))
+                    self.status_text.set(f"Помилка з’єднання: {value}")
+                    messagebox.showerror("Помилка з’єднання", str(value))
                 elif kind == "closed" and self.role:
-                    self.status_text.set("Disconnected")
+                    self.status_text.set("Відключено")
                     if self.radio:
                         radio = self.radio
                         self.radio = None
@@ -310,7 +313,7 @@ class IcomShareClient:
                     self._handle_radio_result(value)  # type: ignore[arg-type]
                 elif kind == "radio_error":
                     self.radio_connect_button.state(("!disabled",))
-                    messagebox.showerror("IC-7300 CAT error", str(value))
+                    messagebox.showerror("Помилка IC-7300 CAT", str(value))
         except queue.Empty:
             pass
         self.root.after(30, self._drain_events)
@@ -320,11 +323,11 @@ class IcomShareClient:
         if message_type == "joined":
             self.role = str(message["role"])
             self.room_code = str(message["code"])
-            self.status_text.set("Connected")
+            self.status_text.set("Підключено")
             self._show_room()
         elif message_type == "room-state":
             self.has_guest = bool(message.get("hasGuest"))
-            self.peer_text.set("Participants: 2 / 2" if self.has_guest else "Waiting for guest")
+            self.peer_text.set("Учасники: 2 / 2" if self.has_guest else "Очікування гостя")
             self.radio_allowed = bool(message.get("radioAllowed"))
             self.radio_available = bool(message.get("radioAvailable"))
             self.radio_frequency = int(message.get("radioFrequency") or 0)
@@ -341,10 +344,10 @@ class IcomShareClient:
             if self.role == "admin":
                 self._execute_radio_command(message.get("command") or {})
         elif message_type == "room-closed":
-            messagebox.showinfo("Room closed", str(message.get("message", "The administrator closed the room.")))
+            messagebox.showinfo("Кімнату закрито", str(message.get("message", "Адміністратор закрив кімнату.")))
             self.leave_room()
         elif message_type == "error":
-            messagebox.showerror("IcomShare", str(message.get("message", "Unknown server error.")))
+            messagebox.showerror("IcomShare", str(message.get("message", "Невідома помилка сервера.")))
 
     def _can_control_radio(self) -> bool:
         return self.radio_available and (self.role == "admin" or self.radio_allowed)
@@ -360,11 +363,11 @@ class IcomShareClient:
 
         self.radio_allowed_choice.set(self.radio_allowed)
         self.guest_policy_text.set(
-            f"Guest limits: {self.guest_min_frequency.get()}–{self.guest_max_frequency.get()} MHz; "
-            f"modes {', '.join(self.allowed_guest_modes)}"
+            f"Обмеження гостя: {self.guest_min_frequency.get()}–{self.guest_max_frequency.get()} МГц; "
+            f"режими {', '.join(self.allowed_guest_modes)}"
         )
         if self.radio_frequency:
-            self.radio_frequency_text.set(f"{self.radio_frequency / 1_000_000:.6f} MHz")
+            self.radio_frequency_text.set(f"{self.radio_frequency / 1_000_000:.6f} МГц")
             self.frequency_text.set(f"{self.radio_frequency / 1_000_000:.6f}")
         else:
             self.radio_frequency_text.set("---.------ MHz")
@@ -378,16 +381,16 @@ class IcomShareClient:
         self.read_radio_button.state(("!disabled",) if state and is_admin else ("disabled",))
         self.ptt_button.state(("!disabled",) if state else ("disabled",))
         if self.radio_transmitting:
-            self.radio_status_text.set("TRANSMITTING — 15-second safety limit")
+            self.radio_status_text.set("ПЕРЕДАЧА — обмеження безпеки 15 секунд")
             self.ptt_button.configure(text="TX ON")
         elif self.radio_available:
-            authorization = "Guest enabled" if self.radio_allowed else "Administrator only"
-            self.radio_status_text.set(f"Connected — {self.radio_mode} — {authorization}")
+            authorization = "Гостя дозволено" if self.radio_allowed else "Лише адміністратор"
+            self.radio_status_text.set(f"Підключено — {self.radio_mode} — {authorization}")
             self.ptt_button.configure(text="TX")
         elif not is_admin or not self.radio:
-            self.radio_status_text.set("Radio unavailable — waiting for administrator")
+            self.radio_status_text.set("Радіостанція недоступна — очікування адміністратора")
         elif is_admin:
-            self.radio_status_text.set("Select the USB CAT port and connect")
+            self.radio_status_text.set("Виберіть USB-порт CAT і підключіться")
 
     def toggle_radio(self) -> None:
         if self.radio and self.radio.connected:
@@ -399,10 +402,10 @@ class IcomShareClient:
             device = self.serial_ports[self.serial_port.get()]
             baud = int(self.serial_baud.get())
         except (KeyError, ValueError):
-            messagebox.showerror("IC-7300", "Select a valid USB CAT port and baud rate.")
+            messagebox.showerror("IC-7300", "Виберіть коректний USB-порт CAT і швидкість.")
             return
         self.radio_connect_button.state(("disabled",))
-        self.radio_status_text.set("Connecting to IC-7300...")
+        self.radio_status_text.set("Підключення до IC-7300…")
 
         def connect() -> None:
             radio = IC7300(device, baud)
@@ -448,14 +451,14 @@ class IcomShareClient:
             min_hz = round(float(self.guest_min_frequency.get()) * 1_000_000)
             max_hz = round(float(self.guest_max_frequency.get()) * 1_000_000)
         except ValueError:
-            messagebox.showerror("Invalid limits", "Enter valid minimum and maximum frequencies in MHz.")
+            messagebox.showerror("Некоректні обмеження", "Введіть коректні мінімальну та максимальну частоти в МГц.")
             return
         modes = [mode for mode, variable in self.guest_mode_vars.items() if variable.get()]
         if min_hz < 100_000 or max_hz > 200_000_000 or min_hz > max_hz:
-            messagebox.showerror("Invalid limits", "The frequency range must be ordered within 0.100000–200.000000 MHz.")
+            messagebox.showerror("Некоректні обмеження", "Діапазон має бути впорядкованим у межах 0.100000–200.000000 МГц.")
             return
         if not modes:
-            messagebox.showerror("Invalid modes", "Select at least one modulation mode for the guest.")
+            messagebox.showerror("Некоректні режими", "Виберіть для гостя щонайменше один режим модуляції.")
             return
         self._send_json({"type": "set-radio-policy", "policy": {"minHz": min_hz, "maxHz": max_hz, "modes": modes}})
 
@@ -465,17 +468,17 @@ class IcomShareClient:
             if not 100_000 <= hz <= 200_000_000:
                 raise ValueError
         except ValueError:
-            messagebox.showerror("Invalid frequency", "Enter a frequency from 0.100000 to 200.000000 MHz.")
+            messagebox.showerror("Некоректна частота", "Введіть частоту від 0.100000 до 200.000000 МГц.")
             return
         selected_mode = self.radio_mode_choice.get()
         if self.role == "guest":
             min_hz = round(float(self.guest_min_frequency.get()) * 1_000_000)
             max_hz = round(float(self.guest_max_frequency.get()) * 1_000_000)
             if hz < min_hz or hz > max_hz:
-                messagebox.showerror("Frequency not allowed", f"Allowed guest range is {self.guest_min_frequency.get()}–{self.guest_max_frequency.get()} MHz.")
+                messagebox.showerror("Частота заборонена", f"Дозволений діапазон гостя: {self.guest_min_frequency.get()}–{self.guest_max_frequency.get()} МГц.")
                 return
             if selected_mode not in self.allowed_guest_modes:
-                messagebox.showerror("Mode not allowed", "The administrator has not allowed this modulation mode.")
+                messagebox.showerror("Режим заборонено", "Адміністратор не дозволив цей режим модуляції.")
                 return
         self._send_json({"type": "radio-command", "command": {"action": "set-frequency", "hz": hz}})
         self._send_json({"type": "radio-command", "command": {"action": "set-mode", "mode": selected_mode}})
@@ -490,14 +493,14 @@ class IcomShareClient:
 
     def _ptt_timeout(self) -> None:
         self.ptt_timer = None
-        messagebox.showwarning("PTT safety timeout", "Transmission was stopped after 15 seconds.")
+        messagebox.showwarning("Захист PTT", "Передавання зупинено через 15 секунд.")
         self.set_ptt(False)
 
     def _execute_radio_command(self, command: object) -> None:
         if not isinstance(command, dict):
             return
         if not self.radio or not self.radio.connected:
-            self._event("radio_error", "The IC-7300 CAT port is not connected on the administrator computer.")
+            self._event("radio_error", "USB-порт CAT IC-7300 не підключено на комп’ютері адміністратора.")
             return
 
         def execute() -> None:
@@ -536,13 +539,13 @@ class IcomShareClient:
         if "transmitting" in state:
             self.radio_transmitting = bool(state["transmitting"])
         self.radio_connect_button.state(("!disabled",))
-        self.radio_connect_button.configure(text="Disconnect IC-7300" if self.radio_available else "Connect IC-7300")
+        self.radio_connect_button.configure(text="Відключити IC-7300" if self.radio_available else "Підключити IC-7300")
         self._update_radio_ui()
         self._send_json({"type": "radio-state", "radio": state})
 
     def _send_json(self, value: dict[str, object]) -> None:
         if not self.socket or not self.socket.sock or not self.socket.sock.connected:
-            messagebox.showerror("Not connected", "Connect to an IcomShare room first.")
+            messagebox.showerror("Немає з’єднання", "Спочатку підключіться до кімнати IcomShare.")
             return
         with self.socket_send_lock:
             self.socket.send(json.dumps(value))
@@ -578,11 +581,11 @@ class IcomShareClient:
                 )
                 self.output_stream.start()
             self.audio_enabled = True
-            self.audio_button.configure(text="Stop audio")
-            self.status_text.set("Connected — audio active")
+            self.audio_button.configure(text="Зупинити звук")
+            self.status_text.set("Підключено — звук активний")
         except (sd.PortAudioError, ValueError) as error:
             self._stop_audio()
-            messagebox.showerror("Audio device error", str(error))
+            messagebox.showerror("Помилка аудіопристрою", str(error))
 
     def _stop_audio(self) -> None:
         for stream in (self.input_stream, self.output_stream):
@@ -595,7 +598,7 @@ class IcomShareClient:
         self.input_stream = None
         self.output_stream = None
         self.audio_enabled = False
-        self.audio_button.configure(text="Start radio audio" if self.role == "admin" else "Start audio receive")
+        self.audio_button.configure(text="Запустити звук радіостанції" if self.role == "admin" else "Запустити приймання звуку")
 
     def _input_callback(self, indata: object, _frames: int, _time: object, _status: sd.CallbackFlags) -> None:
         samples = np.frombuffer(indata, dtype=np.int16)
@@ -646,8 +649,8 @@ class IcomShareClient:
             self.socket.close()
             self.socket = None
         self.sequence = 0
-        self.status_text.set("Not connected")
-        self.peer_text.set("Waiting for another participant")
+        self.status_text.set("Немає з’єднання")
+        self.peer_text.set("Очікування другого учасника")
         self._show_welcome()
 
     def close(self) -> None:
@@ -667,7 +670,7 @@ def main() -> None:
     try:
         root = tk.Tk()
     except tk.TclError as error:
-        raise SystemExit(f"Tkinter is unavailable: {error}") from error
+        raise SystemExit(f"Tkinter недоступний: {error}") from error
     IcomShareClient(root)
     root.mainloop()
 

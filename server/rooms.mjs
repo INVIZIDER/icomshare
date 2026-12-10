@@ -34,8 +34,8 @@ export class RoomStore {
 
   joinRoom(code, guest) {
     const room = this.rooms.get(String(code).trim().toUpperCase());
-    if (!room) throw new RoomError('Room not found. Check the code.', 'ROOM_NOT_FOUND');
-    if (room.guest) throw new RoomError('This room already has a guest.', 'ROOM_FULL');
+    if (!room) throw new RoomError('Кімнату не знайдено. Перевірте код.', 'ROOM_NOT_FOUND');
+    if (room.guest) throw new RoomError('У кімнаті вже є гість.', 'ROOM_FULL');
     room.guest = guest;
     return room;
   }
@@ -60,21 +60,21 @@ export class RoomStore {
   }
 
   setRadioAllowed(room, socket, allowed) {
-    if (room.admin !== socket) throw new RoomError('Only the administrator can authorize radio control.', 'FORBIDDEN');
+    if (room.admin !== socket) throw new RoomError('Лише адміністратор може дозволяти керування радіостанцією.', 'FORBIDDEN');
     room.radioAllowed = Boolean(allowed);
     return room;
   }
 
   setRadioPolicy(room, socket, policy) {
-    if (room.admin !== socket) throw new RoomError('Only the administrator can set guest radio limits.', 'FORBIDDEN');
+    if (room.admin !== socket) throw new RoomError('Лише адміністратор може встановлювати обмеження для гостя.', 'FORBIDDEN');
     const minHz = Number(policy?.minHz);
     const maxHz = Number(policy?.maxHz);
     const modes = Array.isArray(policy?.modes) ? [...new Set(policy.modes)] : [];
     if (!Number.isInteger(minHz) || !Number.isInteger(maxHz) || minHz < 100000 || maxHz > 200000000 || minHz > maxHz) {
-      throw new RoomError('Guest frequency range is invalid.', 'INVALID_RADIO_POLICY');
+      throw new RoomError('Некоректний діапазон частот гостя.', 'INVALID_RADIO_POLICY');
     }
     if (!modes.length || modes.some((mode) => !RADIO_MODES.has(mode))) {
-      throw new RoomError('Select at least one valid guest radio mode.', 'INVALID_RADIO_POLICY');
+      throw new RoomError('Виберіть щонайменше один коректний режим радіостанції для гостя.', 'INVALID_RADIO_POLICY');
     }
     room.guestMinFrequency = minHz;
     room.guestMaxFrequency = maxHz;
@@ -84,35 +84,35 @@ export class RoomStore {
 
   acceptRadioCommand(room, socket, command) {
     if (!command || !RADIO_ACTIONS.has(command.action)) {
-      throw new RoomError('Unknown radio command.', 'INVALID_RADIO_COMMAND');
+      throw new RoomError('Невідома команда радіостанції.', 'INVALID_RADIO_COMMAND');
     }
     if (socket === room.guest && !room.radioAllowed) {
-      throw new RoomError('Radio control has not been authorized by the administrator.', 'RADIO_FORBIDDEN');
+      throw new RoomError('Адміністратор не дозволив керування радіостанцією.', 'RADIO_FORBIDDEN');
     }
     if (socket !== room.admin && socket !== room.guest) {
-      throw new RoomError('Not a participant in this room.', 'FORBIDDEN');
+      throw new RoomError('Ви не є учасником цієї кімнати.', 'FORBIDDEN');
     }
     if (command.action === 'set-frequency' && (!Number.isInteger(command.hz) || command.hz < 100000 || command.hz > 200000000)) {
-      throw new RoomError('Frequency is outside the supported CAT range.', 'INVALID_RADIO_COMMAND');
+      throw new RoomError('Частота поза підтримуваним діапазоном CAT.', 'INVALID_RADIO_COMMAND');
     }
     if (command.action === 'set-mode' && !RADIO_MODES.has(command.mode)) {
-      throw new RoomError('Unsupported radio mode.', 'INVALID_RADIO_COMMAND');
+      throw new RoomError('Непідтримуваний режим радіостанції.', 'INVALID_RADIO_COMMAND');
     }
     if (socket === room.guest && command.action === 'set-frequency'
       && (command.hz < room.guestMinFrequency || command.hz > room.guestMaxFrequency)) {
-      throw new RoomError('Frequency is outside the administrator-defined guest range.', 'RADIO_FORBIDDEN');
+      throw new RoomError('Частота поза дозволеним адміністратором діапазоном гостя.', 'RADIO_FORBIDDEN');
     }
     if (socket === room.guest && command.action === 'set-mode' && !room.guestRadioModes.includes(command.mode)) {
-      throw new RoomError('This modulation mode is not allowed for the guest.', 'RADIO_FORBIDDEN');
+      throw new RoomError('Цей режим модуляції не дозволено для гостя.', 'RADIO_FORBIDDEN');
     }
     if (command.action === 'ptt' && typeof command.active !== 'boolean') {
-      throw new RoomError('PTT must be true or false.', 'INVALID_RADIO_COMMAND');
+      throw new RoomError('PTT має бути true або false.', 'INVALID_RADIO_COMMAND');
     }
     return { action: command.action, hz: command.hz, mode: command.mode, active: command.active };
   }
 
   updateRadioState(room, socket, radio) {
-    if (room.admin !== socket) throw new RoomError('Only the administrator can publish radio state.', 'FORBIDDEN');
+    if (room.admin !== socket) throw new RoomError('Лише адміністратор може публікувати стан радіостанції.', 'FORBIDDEN');
     if (typeof radio.available === 'boolean') room.radioAvailable = radio.available;
     if (Number.isInteger(radio.frequency)) room.radioFrequency = radio.frequency;
     if (RADIO_MODES.has(radio.mode)) room.radioMode = radio.mode;
