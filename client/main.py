@@ -989,54 +989,147 @@ class IcomShareClient:
                 dtype="int16",
                 device=output_device,
                 callback=self._output_callback,
+                latency="low",
             )
+            self.output_stream.start()
+            self.input_stream.start()
             self.audio_enabled = True
-            self.input_level = 0.0
-            self.output_level = 0.0
-            self.root.after(100, self._update_audio_meters)
-            self._auto_start_audio()
-        except Exception as error:
-            self.input_meter_text.set(f"Audio input error: {error}")
-            self.output_meter_text.set(f"Audio output error: {error}")
+            self.audio_button.configure(text="Stop audio")
+            self.status_text.set("Connected — two-way audio active")
+            self.audio_input_combo.state(("disabled",))
+            self.audio_output_combo.state(("disabled",))
+            self._save_audio_preferences()
+        except (sd.PortAudioError, ValueError, KeyError, OSError) as error:
+            self._stop_audio()
+            self.status_text.set("Connected — audio waiting for an available device")
             if show_error:
-                messagebox.showerror("Audio error", str(error))
+                messagebox.showerror("Audio device error", str(error))
 
     def _stop_audio(self) -> None:
-        if self.input_stream:
-            self.input_stream.stop()
-            self.input_stream.close()
-            self.input_stream = None
-        if self.output_stream:
-            self.output_stream.stop()
-            self.output_stream.close()
-            self.output_stream = None
+        for stream in (self.input_stream, self.output_stream):
+            if stream:
+                try:
+                    stream.stop()
+                    stream.close()
+                except sd.PortAudioError:
+                    pass
+        self.input_stream = None
+        self.output_stream = None
         self.audio_enabled = False
+        self.audio_button.configure(text="Start two-way audio")
+        self.audio_input_combo.state(("!disabled",))
+        self.audio_output_combo.state(("!disabled",))
         self.input_level = 0.0
         self.output_level = 0.0
-        self.input_meter_text.set("Input: no signal")
-        self.output_meter_text.set("Output: no signal")
+        while True:
+            try:
+                self.playback_chunks.get_nowait()
+            except queue.Empty:
+                break
 
-    def _input_callback(self, indata: np.ndarray, _frames: int, _time: float, _status: sd.CallbackFlags) -> None:
-        if self.closing or not self.radio or not self.radio.connected:
+    def _input_callback(self, indata: object, _frames: int, _time: object, _status: sd.CallbackFlags) -> None:
+        samples = np.frombuffer(indata, dtype=np.int16).astype(np.float64)
+        samples *= self.input_gain
+        np.clip(samples, -32768, 32767, out=samples)
+        samples = samples.astype(np.int16)
+        self.input_level = float(np.sqrt(np.mean(samples.astype(np.float64) ** 2)) / 32768.0)
+        if not self.socket or not self.socket.sock or not self.socket.sock.connected:
             return
+        packet = struct.pack("<II", self.sequence, SAMPLE_RATE) + samples.tobytes()
+        self.sequence = (self.sequence + 1) & 0xFFFFFFFF
         try:
-            data = indata[:, 0].tobytes()
-            self.playback_chunks.put(data, block=False)
-            self.input_level = np.linalg.norm(indata) * self.input_gain
-        except Exception:
+            with self.socket_send_lock:
+                self.socket.send(packet, websocket.ABNF.OPCODE_BINARY)
+        except (BrokenPipeError, websocket.WebSocketConnectionClosedException):
             pass
 
-    def _output_callback(self, outdata: np.ndarray, _frames: int, _time: float, _status: sd.CallbackFlags) -> None:
-        if self.closing or self.playback_chunks.empty():
-            return
+    def _output_callback(self, outdata: object, frames: int, _time: object, _status: sd.CallbackFlags) -> None:
+        needed = frames * 2
+        data = b""
         try:
-            data = self.playback_chunks.get(block=False)
-            outdata[: len(data) // 2] = np.frombuffer(data, dtype="<i2").reshape(-1, 1)
-            self.output_level = np.linalg.norm(outdata) * self.output_gain
-        except Exception:
+            data = self.playback_chunks.get_nowait()
+        except queue.Empty:
             pass
+        if len(data) < needed:
+            data += b"\0" * (needed - len(data))
+        samples = np.frombuffer(data[:needed], dtype=np.int16).astype(np.float64)
+        samples *= self.output_gain
+        np.clip(samples, -32768, 32767, out=samples)
+        samples = samples.astype(np.int16)
+        self.output_level = float(np.sqrt(np.mean(samples.astype(np.float64) ** 2)) / 32768.0)
+        outdata[:] = samples.tobytes()
+
+    def _receive_audio(self, packet: bytes) -> None:
+        if not self.audio_enabled or len(packet) < 10:
+            return
+        pcm = packet[8:]
+        if len(pcm) % 2:
+            pcm = pcm[:-1]
+        if self.playback_chunks.full():
+            try:
+                self.playback_chunks.get_nowait()
+            except queue.Empty:
+                pass
+        self.playback_chunks.put_nowait(pcm)
+
+    def leave_room(self) -> None:
+        self._stop_audio()
+        if self.ptt_timer is not None:
+            self.root.after_cancel(self.ptt_timer)
+            self.ptt_timer = None
+        if self.radio:
+            self.radio.close()
+            self.radio = None
+        if self.socket:
+            self.socket.close()
+            self.socket = None
+        self.role = None
+        self.sequence = 0
+        self.status_text.set("Not connected")
+        self.peer_text.set("Waiting for the other participant")
+        self._show_welcome()
 
     def close(self) -> None:
         self.closing = True
         self._stop_relay()
         self._stop_audio()
+        if self.radio:
+            self.radio.close()
+            self.radio = None
+        if self.socket:
+            self.socket.close()
+            self.socket = None
+        self.root.destroy()
+
+    def _format_connection_error(self, error: object) -> str:
+        text = str(error)
+        lower = text.lower()
+        if "111" in text or "connection refused" in lower:
+            host = self.server_url.get().strip()
+            return (
+                f"Cannot connect to the IcomShare relay at {host}.\n\n"
+                "Make sure the relay server is running on the server computer. "
+                "For a LAN connection, run `npm start` and use the server computer's IP address."
+            )
+        if "timed out" in lower or "timeout" in lower:
+            return "The relay server did not respond in time. Check the address, port, firewall, and network connection."
+        if "name or service" in lower or "nodename nor servname" in lower:
+            return "The relay server hostname could not be resolved. Check the server address."
+        return text
+
+    def _has_connection_error(self) -> bool:
+        return bool(self.status_text.get().startswith("Connection error:"))
+
+
+def main() -> None:
+    websocket.enableTrace(False)
+    try:
+        root = tk.Tk()
+    except tk.TclError as error:
+        raise SystemExit(f"Tkinter is unavailable: {error}") from error
+    IcomShareClient(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
