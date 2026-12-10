@@ -27,6 +27,8 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pyinstaller
           npm ci
+          New-Item -ItemType Directory -Force node-runtime | Out-Null
+          Copy-Item (Get-Command node).Source node-runtime/node.exe
       - name: Build IcomShare.exe
         run: pyinstaller --clean --noconfirm icomshare.spec
       - name: Verify executable
@@ -59,6 +61,8 @@ jobs:
           python -m venv .venv
           .venv/bin/pip install -r requirements.txt pyinstaller
           npm ci
+          mkdir -p node-runtime/bin
+          cp "$(command -v node)" node-runtime/bin/node
       - name: Build IcomShare AppImage
         run: packaging/build-appimage.sh
         env:

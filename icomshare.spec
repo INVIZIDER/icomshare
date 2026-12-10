@@ -13,6 +13,7 @@ analysis = Analysis(
         ("package.json", "."),
         ("package-lock.json", "."),
         ("node_modules", "node_modules"),
+        ("node-runtime", "node-runtime"),
     ],
     hiddenimports=hiddenimports,
     hookspath=[],

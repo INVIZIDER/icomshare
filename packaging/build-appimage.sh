@@ -4,6 +4,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
+mkdir -p "$ROOT/node-runtime/bin"
+if [[ ! -x "$ROOT/node-runtime/bin/node" ]] && command -v node >/dev/null 2>&1; then
+  cp "$(command -v node)" "$ROOT/node-runtime/bin/node"
+fi
+
 PYTHON="${PYTHON:-$ROOT/.venv/bin/python}"
 PYINSTALLER="${PYINSTALLER:-$ROOT/.venv/bin/pyinstaller}"
 APPDIR="$ROOT/build/IcomShare.AppDir"

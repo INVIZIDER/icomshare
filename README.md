@@ -35,7 +35,7 @@ npm install
 
 ## Run
 
-The desktop client starts `npm start` automatically when an administrator creates a room with `ws://localhost:3000/socket` and the port is closed. It waits up to 10 seconds for the relay, shows a clear error if Node.js or the relay cannot start, and stops the relay when the application exits.
+Released desktop builds are self-contained and include their own Node.js runtime and relay dependencies. The desktop client starts the bundled relay automatically when an administrator creates a room with `ws://localhost:3000/socket` and the port is closed. It waits up to 10 seconds for the relay and stops it when the application exits. Guest connections and remote server addresses do not start the local relay.
 
 To run the relay manually instead, start it in one terminal:
 

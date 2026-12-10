@@ -415,24 +415,27 @@ class IcomShareClient:
             self._event("relay_ready", url)
             return
 
-        npm = shutil.which("npm") or shutil.which("npm.cmd")
-        if not npm:
-            self._event("relay_error", "Node.js/npm was not found in PATH. Install Node.js 20 or newer, then try again.")
+        relay_root = self._relay_root()
+        bundled_node = relay_root / "node-runtime" / ("node.exe" if os.name == "nt" else "bin/node")
+        node_executable = str(bundled_node) if bundled_node.is_file() else ""
+        if not node_executable:
+            node_executable = shutil.which("node.exe" if os.name == "nt" else "node") or ""
+        if not node_executable:
+            self._event("relay_error", "The bundled Node.js runtime is missing. Reinstall IcomShare or update to a complete release package.")
             return
 
-        relay_root = self._relay_root()
         if not (relay_root / "package.json").is_file() or not (relay_root / "server" / "index.mjs").is_file():
             self._event("relay_error", "The IcomShare relay files are missing from this installation.")
             return
 
         try:
             process = subprocess.Popen(
-                [npm, "start"], cwd=relay_root,
+                [node_executable, "server/index.mjs"], cwd=relay_root,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 start_new_session=(os.name != "nt"),
             )
         except (OSError, subprocess.SubprocessError) as error:
-            self._event("relay_error", f"Could not start the relay with npm: {error}")
+            self._event("relay_error", f"Could not start the relay: {error}")
             return
 
         self.relay_process = process
@@ -443,7 +446,7 @@ class IcomShareClient:
                 self._event("relay_ready", url)
                 return
             if process.poll() is not None:
-                self._event("relay_error", "The relay process exited before port 3000 opened. Run `npm install` in the relay folder, then try again.")
+                self._event("relay_error", "The bundled relay exited before port 3000 opened. Reinstall IcomShare or update to a complete release package.")
                 self.relay_process = None
                 self.relay_started_by_client = False
                 return
@@ -904,6 +907,8 @@ class IcomShareClient:
         if self.audio_enabled:
             self._stop_audio()
             self.root.after(100, lambda: self._start_audio(show_error=True))
+        else:
+            self._start_audio(show_error=True)
 
     def _auto_start_audio(self) -> None:
         if self.role and self.socket and not self.audio_enabled:
