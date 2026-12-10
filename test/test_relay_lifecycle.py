@@ -16,6 +16,25 @@ class RelayLifecycleTests(unittest.TestCase):
         self.assertFalse(self.client._is_local_relay_url("ws://192.168.1.20:3000/socket"))
         self.assertFalse(self.client._is_local_relay_url("ws://localhost:3001/socket"))
 
+    def test_radio_snapshot_contains_complete_control_state(self) -> None:
+        class ConnectedRadio:
+            connected = True
+
+        self.client.radio = ConnectedRadio()
+        self.client.radio_frequency = 4_625_000
+        self.client.radio_mode = "USB"
+        self.client.radio_transmitting = True
+
+        self.assertEqual(
+            self.client._radio_state_snapshot(),
+            {
+                "available": True,
+                "frequency": 4_625_000,
+                "mode": "USB",
+                "transmitting": True,
+            },
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

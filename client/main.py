@@ -754,7 +754,8 @@ class IcomShareClient:
         self._send_json({"type": "set-tx-policy", "seconds": seconds})
 
     def emergency_ptt_off(self) -> None:
-        self.set_ptt(False)
+        self._cancel_ptt_timer()
+        self._send_json({"type": "radio-command", "command": {"action": "ptt", "active": False}})
 
     def toggle_ptt(self) -> None:
         self.set_ptt(not self.radio_transmitting)
@@ -762,12 +763,18 @@ class IcomShareClient:
     def set_ptt(self, active: bool) -> None:
         if not self._can_control_radio():
             return
+        self.radio_transmitting = active
+        self._update_radio_ui()
         if active and self.ptt_timer is None and self.ptt_limit_seconds > 0:
             self.ptt_timer = self.root.after(self.ptt_limit_seconds * 1000, self._ptt_timeout)
         elif not active and self.ptt_timer is not None:
+            self._cancel_ptt_timer()
+        self._send_json({"type": "radio-command", "command": {"action": "ptt", "active": active}})
+
+    def _cancel_ptt_timer(self) -> None:
+        if self.ptt_timer is not None:
             self.root.after_cancel(self.ptt_timer)
             self.ptt_timer = None
-        self._send_json({"type": "radio-command", "command": {"action": "ptt", "active": active}})
 
     def _ptt_timeout(self) -> None:
         self.ptt_timer = None
@@ -818,13 +825,26 @@ class IcomShareClient:
         self.radio_connect_button.state(("!disabled",))
         self.radio_connect_button.configure(text="Disconnect IC-7300" if self.radio_available else "Connect IC-7300")
         self._update_radio_ui()
-        self._send_json({"type": "radio-state", "radio": state})
+        self._publish_radio_state()
 
     def _handle_radio_poll(self, state: dict[str, object]) -> None:
         self.radio_frequency = int(state.get("frequency") or self.radio_frequency)
         self.radio_mode = str(state.get("mode") or self.radio_mode)
         self._update_radio_ui()
-        self._send_json({"type": "radio-state", "radio": state})
+        self._publish_radio_state()
+
+    def _radio_state_snapshot(self) -> dict[str, object]:
+        return {
+            "available": bool(self.radio and self.radio.connected),
+            "frequency": self.radio_frequency,
+            "mode": self.radio_mode,
+            "transmitting": self.radio_transmitting,
+        }
+
+    def _publish_radio_state(self) -> None:
+        if self.role != "admin":
+            return
+        self._send_json({"type": "radio-state", "radio": self._radio_state_snapshot()})
 
     def _send_json(self, value: dict[str, object]) -> None:
         if not self.socket or not self.socket.sock or not self.socket.sock.connected:
@@ -966,6 +986,8 @@ class IcomShareClient:
     def _poll_radio_periodically(self) -> None:
         if self.closing:
             return
+        if self.role == "admin" and self.radio:
+            self._publish_radio_state()
         if self.role == "admin" and self.radio and self.radio.connected and not self.radio_polling:
             self.radio_polling = True
 
